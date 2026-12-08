@@ -8,6 +8,7 @@ MeshCore companion firmware with a chat page built in, for the [Farscape](https:
 
 - **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `https://192.168.4.1/`, and enter your Wi-Fi details.
 - **Chat in the browser.** Channels and direct messages with unread counts and sender colours. Long messages are split between words and sent five seconds apart. Tap a message to reply, copy it or send it again.
+- **Timeline.** Every conversation as a row against a time ruler, as in Farscape: drag or scroll to move through time, set the span from 1 minute to 24 hours, tap a row to write to it. Farscape's playback, colours, groups and row controls are left out.
 - **Contacts, channels and settings.** Search the radio's contacts, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
 - **Shared history.** The device keeps recent messages (400 on boards with PSRAM, 48 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
 - **MeshCore apps still work.** They connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware.
@@ -23,6 +24,10 @@ These screenshots come from the page's test server (`eastmesh-tools/companion-pa
 The page follows the system's light or dark setting.
 
 ![Chat in light mode: the conversation list with unread counts beside a channel's messages](./eastmesh-docs/_assets/companion_web_chat_light.png)
+
+### Timeline
+
+![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./eastmesh-docs/_assets/companion_web_timeline.png)
 
 ### Phone
 

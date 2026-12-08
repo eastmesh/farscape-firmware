@@ -24,10 +24,11 @@ input:focus,textarea:focus,select:focus,button:focus{outline:2px solid var(--acc
 header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--surface);border-bottom:1px solid var(--border)}
 .wordmark{font:600 21px/1 Georgia,"Times New Roman",serif;letter-spacing:.02em}
 .node{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.pill{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);white-space:nowrap}
+.pill{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
 .spacer{flex:1}
-nav{display:flex;gap:6px}
+nav{display:flex;gap:6px;flex:none}
+.wordmark{flex:none}
 nav button[aria-pressed=true]{background:var(--active)}
 .main{flex:1;display:flex;min-height:0}
 .side{width:300px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--surface);min-height:0}
@@ -82,6 +83,35 @@ nav button[aria-pressed=true]{background:var(--active)}
 .contact .info{flex:1;min-width:0}
 .contact .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .contact .preview{color:var(--muted);font-size:13px}
+.tl-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface);min-height:52px;flex-wrap:wrap}
+.tl-zoom{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.tl-zoom input{width:140px;min-height:0;padding:0}
+.tl-zoom output{min-width:34px;color:var(--ink);font-variant-numeric:tabular-nums}
+.tl-bar button[aria-pressed=true]{background:var(--active);border-color:var(--accent)}
+.board{flex:1;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;--namew:150px}
+.board.dragging{cursor:grabbing}
+.tl-row{display:flex;border-bottom:1px solid var(--border);min-height:64px}
+.tl-row.ruler{position:sticky;top:0;z-index:3;min-height:30px;background:var(--surface)}
+.tl-name{flex:none;width:var(--namew);position:relative;z-index:2;display:flex;align-items:flex-start;padding:6px;background:var(--surface);border-right:1px solid var(--border)}
+.tl-name button{width:100%;min-height:30px;text-align:left;padding:4px 8px;border-left:4px solid var(--track);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.tl-row.active .tl-name button{background:var(--active);border-color:var(--accent);border-left-color:var(--track)}
+.tl-lane{flex:1;position:relative;overflow:hidden;min-width:0;background:var(--tint,transparent)}
+.tl-row.active .tl-lane{box-shadow:inset 0 0 0 2px var(--accent)}
+.tl-tick{position:absolute;top:0;bottom:0;width:1px;background:var(--border);opacity:.45}
+.tl-label{position:absolute;top:7px;font:12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);white-space:nowrap;padding-left:4px}
+.tl-label.day{color:var(--ink);font-weight:700}
+.tl-now{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);opacity:.8}
+.clip{position:absolute;padding:3px 8px;border-radius:9px;background:var(--bubble);border:1px solid var(--border);border-left:4px solid var(--sender,var(--border));font-size:13px;line-height:1.35;cursor:pointer;overflow-wrap:anywhere;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.clip .body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.clip.out{background:var(--out)}
+.clip.failed{border-color:var(--bad)}
+.clip.open{z-index:1}
+.clip.open .body{display:block}
+.clip .who{font-weight:700;color:var(--sender,var(--ink));margin-right:4px}
+.clip .when{display:none;font-size:11px;color:var(--muted);margin-top:2px}
+.clip.open .when{display:block}
+.tl-empty{color:var(--muted);padding:24px 16px}
+.composer .to{flex:none;max-width:30%;align-self:center;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:4px solid var(--track,var(--border));padding-left:6px}
 .hidden{display:none!important}
 @media (max-width:720px){
   .side{width:100%;border-right:0}
@@ -91,6 +121,17 @@ nav button[aria-pressed=true]{background:var(--active)}
   nav button .label{display:none}
   .node{display:none}
   .msg{max-width:90%}
+  .board{--namew:92px}
+  .tl-name{padding:4px}
+  .tl-name button{font-size:13px;padding:4px 6px}
+  .tl-zoom input{width:110px}
+  .tl-bar .tl-step{display:none}
+}
+@media (max-width:480px){
+  header{gap:8px;padding-left:8px;padding-right:8px}
+  .wordmark{font-size:18px}
+  nav{gap:4px}
+  nav button{padding:6px 9px}
 }
 </style>
 </head>
@@ -103,6 +144,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     <span class="spacer"></span>
     <nav>
       <button id="tabChats" aria-pressed="true" title="Chats">💬<span class="label"> Chats</span></button>
+      <button id="tabTimeline" aria-pressed="false" title="Timeline">🎞️<span class="label"> Timeline</span></button>
       <button id="tabContacts" aria-pressed="false" title="Contacts">👥<span class="label"> Contacts</span></button>
       <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span></button>
     </nav>
@@ -127,11 +169,31 @@ nav button[aria-pressed=true]{background:var(--active)}
         <button id="convMenuBtn" class="hidden" title="Remove this channel">Remove</button>
       </div>
       <div class="msgs" id="msgs"><div class="empty">Pick a channel or contact to start.</div></div>
-      <div class="sending hidden" id="sending"></div>
+      <div class="sending hidden"></div>
       <form class="composer hidden" id="composer">
         <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
         <span class="count" id="count"></span>
         <button class="primary" id="sendBtn" type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="main hidden" id="timeline">
+    <section class="pane">
+      <div class="tl-bar">
+        <label class="tl-zoom">Span <input type="range" id="tlZoom" min="0" max="1000" step="1" aria-label="Time span shown"><output id="tlSpan"></output></label>
+        <span class="spacer"></span>
+        <button id="tlEarlier" class="tl-step" title="Show earlier" aria-label="Show earlier">◀</button>
+        <button id="tlLater" class="tl-step" title="Show later" aria-label="Show later">▶</button>
+        <button id="tlLive" aria-pressed="true" title="Keep the newest messages in view">Latest</button>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="sending hidden"></div>
+      <form class="composer" id="tlComposer">
+        <span class="to" id="tlTo"></span>
+        <textarea id="tlText" rows="1" placeholder="Message" aria-label="Message"></textarea>
+        <span class="count" id="tlCount"></span>
+        <button class="primary" type="submit">Send</button>
       </form>
     </section>
   </div>
@@ -308,6 +370,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       renderSettings();
       renderConversations();
       if (current) renderHead();
+      renderTimeline();
     }).catch(function () { online = false; setPill(); });
   }
 
@@ -358,7 +421,7 @@ nav button[aria-pressed=true]{background:var(--active)}
         changed = true;
       });
       store.cursor = r.cursor;
-      if (changed) { persist(); renderConversations(); if (current) renderMessages(); }
+      if (changed) { persist(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
       setPill();
       polling = false;
       if (r.more) return poll();
@@ -549,9 +612,13 @@ nav button[aria-pressed=true]{background:var(--active)}
     if (text) parts.push(text);
     return parts.filter(function (p) { return p.length; });
   }
-  function updateCount() {
-    if (!current) return;
-    var t = $("text"), limit = limitFor(current), n = bytes(t.value.trim());
+  // The chat and the timeline each have a composer; drafts are kept per conversation for both.
+  var CH = { form: "composer", text: "text", count: "count", key: function () { return current; } };
+  function updateCount(c) {
+    c = c || CH;
+    var key = c.key();
+    if (!key) return;
+    var t = $(c.text), limit = limitFor(key), n = bytes(t.value.trim());
     var parts = 1, left = limit - n;
     if (n > limit) {
       // room left in the part being typed, as the message will actually be split
@@ -561,58 +628,78 @@ nav button[aria-pressed=true]{background:var(--active)}
     }
     var near = left < 20;
     t.classList.toggle("near", near);
-    $("count").classList.toggle("near", near);
-    $("count").textContent = (parts > 1 ? parts + "× " : "") + left;
+    $(c.count).classList.toggle("near", near);
+    $(c.count).textContent = (parts > 1 ? parts + "× " : "") + left;
     t.style.height = "auto";
     t.style.height = Math.min(t.scrollHeight + 4, 160) + "px";
   }
-  function saveDraft() {
-    if (!current) return;
-    var v = $("text").value;
-    if (v) store.drafts[current] = v; else delete store.drafts[current];
+  function saveDraft(c) {
+    c = c || CH;
+    var key = c.key();
+    if (!key) return;
+    var v = $(c.text).value;
+    if (v) store.drafts[key] = v; else delete store.drafts[key];
     persist();
+  }
+  function loadDraft(c) {
+    var key = c.key();
+    $(c.text).value = key ? store.drafts[key] || "" : "";
+    updateCount(c);
+  }
+  function wireComposer(c) {
+    var form = $(c.form);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var key = c.key();
+      if (!key) return;
+      var t = $(c.text), text = t.value.trim();
+      if (!text) return;
+      queueParts(key, splitMessage(text, limitFor(key)));
+      t.value = "";
+      delete store.drafts[key];
+      persist();
+      updateCount(c);
+    });
+    $(c.text).addEventListener("input", function () { updateCount(c); saveDraft(c); });
+    $(c.text).addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.querySelector("button[type=submit]").click(); }
+    });
+  }
+  function setSending(text) {
+    Array.prototype.forEach.call(document.querySelectorAll(".sending"), function (x) {
+      x.textContent = text || "";
+      x.classList.toggle("hidden", !text);
+    });
   }
 
   var queue = [];
   var sendingNow = false;
   function queueParts(key, parts) {
+    sendingText = "";
     parts.forEach(function (p) { queue.push({ key: key, text: p }); });
     pump();
   }
+  var sendingText = "";
   function pump() {
-    if (sendingNow || !queue.length) { if (!queue.length) $("sending").classList.add("hidden"); return; }
+    if (sendingNow || !queue.length) { if (!queue.length && sendingText.indexOf("Not sent") !== 0) setSending(""); return; }
     sendingNow = true;
     var job = queue.shift();
     var dest = job.key.charAt(0) === "c" ? "c" + job.key.slice(2) : "d" + job.key.slice(2);
-    var label = $("sending");
-    label.classList.remove("hidden");
-    label.textContent = queue.length ? "Sending… " + queue.length + " more part" + (queue.length > 1 ? "s" : "") + " to go" : "Sending…";
+    sendingText = queue.length ? "Sending… " + queue.length + " more part" + (queue.length > 1 ? "s" : "") + " to go" : "Sending…";
+    setSending(sendingText);
     apiJson("send", { to: dest }, job.text).then(function () {
       return poll();
     }).catch(function (err) {
-      label.textContent = "Not sent: " + err.message;
+      sendingText = "Not sent: " + err.message;
+      setSending(sendingText);
       queue = [];
     }).then(function () {
       sendingNow = false;
       // parts of a long message go 5 seconds apart, as in Farscape
-      if (queue.length) setTimeout(pump, 5000); else setTimeout(function () { if (!queue.length && !sendingNow && label.textContent.indexOf("Not sent") !== 0) label.classList.add("hidden"); }, 300);
+      if (queue.length) setTimeout(pump, 5000); else setTimeout(function () { if (!queue.length && !sendingNow && sendingText.indexOf("Not sent") !== 0) { sendingText = ""; setSending(""); } }, 300);
     });
   }
-  $("composer").addEventListener("submit", function (e) {
-    e.preventDefault();
-    if (!current) return;
-    var t = $("text"), text = t.value.trim();
-    if (!text) return;
-    queueParts(current, splitMessage(text, limitFor(current)));
-    t.value = "";
-    delete store.drafts[current];
-    persist();
-    updateCount();
-  });
-  $("text").addEventListener("input", function () { updateCount(); saveDraft(); });
-  $("text").addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit ? $("composer").requestSubmit() : $("sendBtn").click(); }
-  });
+  wireComposer(CH);
   $("backBtn").addEventListener("click", function () { saveDraft(); current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
   $("convSearch").addEventListener("input", renderConversations);
   $("addChannelBtn").addEventListener("click", function () {
@@ -745,15 +832,264 @@ nav button[aria-pressed=true]{background:var(--active)}
     xhr.send(f);
   });
 
+  // ---------- timeline: one row per conversation, messages placed at the time they were sent
+  var MIN_SPAN = 60, MAX_SPAN = 86400, LIVE_AT = 0.85;
+  var tl = { span: 3600, start: 0, live: true, key: null, open: null };
+  try { var tlSaved = JSON.parse(localStorage.getItem("farscape-timeline") || "null"); if (tlSaved) { tl.span = tlSaved.span || tl.span; tl.key = tlSaved.key || null; } } catch (e) {}
+  tl.span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, tl.span));
+  var TL = { form: "tlComposer", text: "tlText", count: "tlCount", key: function () { return tl.key; } };
+  function tlPersist() { try { localStorage.setItem("farscape-timeline", JSON.stringify({ span: tl.span, key: tl.key })); } catch (e) {} }
+  function msgTs(m) { return m.ts > 1600000000 ? m.ts : Math.floor(m.at / 1000); }
+  function hue(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return h % 360; }
+  function timelineVisible() { return !$("timeline").classList.contains("hidden"); }
+  function fmtSpan(sec) {
+    if (sec < 3600) return Math.round(sec / 60) + "m";
+    if (sec < 86400 - 30) { var h = sec / 3600; return (h < 10 ? Math.round(h * 10) / 10 : Math.round(h)) + "h"; }
+    return "24h";
+  }
+  function syncZoom() {
+    $("tlZoom").value = String(Math.round(1000 * (1 - Math.log(tl.span / MIN_SPAN) / Math.log(MAX_SPAN / MIN_SPAN))));
+    $("tlSpan").textContent = fmtSpan(tl.span);
+    $("tlLive").setAttribute("aria-pressed", tl.live ? "true" : "false");
+  }
+  // Channels in slot order, then direct messages and rooms, newest first.
+  function tracks() {
+    var list = [], seen = {};
+    if (state) state.channels.forEach(function (c) { list.push("c:" + c.i); seen["c:" + c.i] = 1; });
+    var dms = {};
+    store.msgs.forEach(function (m) { if (m.ch == null) dms["d:" + m.peer] = m.n; });
+    Object.keys(dms).sort(function (a, b) { return dms[b] - dms[a]; }).forEach(function (k) { if (!seen[k]) { list.push(k); seen[k] = 1; } });
+    if (tl.key && !seen[tl.key] && tl.key.charAt(0) === "d") list.push(tl.key);
+    return list;
+  }
+  function selectTrack(key) {
+    saveDraft(TL);
+    tl.key = key;
+    tlPersist();
+    loadDraft(TL);
+    renderTimeline();
+  }
+  function tickStep(pxPerSec) {
+    var steps = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * pxPerSec >= 84) return steps[i];
+    return 86400;
+  }
+  function two(n) { return ("0" + n).slice(-2); }
+  function renderTimeline() {
+    if (!timelineVisible()) return;
+    var board = $("board"), top = board.scrollTop;
+    var nameW = parseFloat(getComputedStyle(board).getPropertyValue("--namew")) || 150;
+    var W = Math.max(50, board.clientWidth - nameW - 1);
+    var now = Date.now() / 1000;
+    if (tl.live) tl.start = now - tl.span * LIVE_AT;
+    var start = tl.start, end = start + tl.span, pps = W / tl.span;
+    var keys = tracks();
+    if (!tl.key || keys.indexOf(tl.key) < 0) { tl.key = keys.length ? keys[0] : null; loadDraft(TL); }
+    syncZoom();
+    var frag = document.createDocumentFragment();
+
+    // grid lines, shared by the ruler and every row
+    var step = tickStep(pps), off = -new Date(start * 1000).getTimezoneOffset() * 60;
+    var ticks = [];
+    for (var t = Math.ceil((start + off) / step) * step - off; t < end; t += step) ticks.push(t);
+    function grid(lane, labels) {
+      ticks.forEach(function (t) {
+        var x = Math.round((t - start) * pps);
+        lane.appendChild(el("div", "tl-tick")).style.left = x + "px";
+        if (!labels) return;
+        var d = new Date(t * 1000), midnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
+        var text = midnight ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
+          : two(d.getHours()) + ":" + two(d.getMinutes()) + (step < 60 ? ":" + two(d.getSeconds()) : "");
+        var l = lane.appendChild(el("div", "tl-label" + (midnight ? " day" : ""), text));
+        l.style.left = x + "px";
+      });
+      if (now >= start && now <= end) lane.appendChild(el("div", "tl-now")).style.left = Math.round((now - start) * pps) + "px";
+    }
+    var ruler = el("div", "tl-row ruler");
+    ruler.appendChild(el("div", "tl-name"));
+    var rlane = ruler.appendChild(el("div", "tl-lane"));
+    grid(rlane, true);
+    frag.appendChild(ruler);
+
+    // messages by conversation, only those that can reach into view
+    var byKey = {};
+    store.msgs.forEach(function (m) {
+      var ts = msgTs(m);
+      if (ts < start - tl.span || ts > end) return;
+      var k = convKey(m);
+      (byKey[k] || (byKey[k] = [])).push(m);
+    });
+    var lanes = [];
+    keys.forEach(function (key) {
+      var title = convTitle(key) || "?";
+      var row = el("div", "tl-row" + (key === tl.key ? " active" : ""));
+      var h = hue(title);
+      row.style.setProperty("--track", "hsl(" + h + ",65%,62%)");
+      row.style.setProperty("--tint", "hsla(" + h + ",65%,62%,.06)");
+      var name = row.appendChild(el("div", "tl-name"));
+      var btn = name.appendChild(el("button", "", title));
+      btn.type = "button";
+      btn.title = kindLabel(key) + ": " + title + " (send to this conversation)";
+      btn.setAttribute("aria-pressed", key === tl.key ? "true" : "false");
+      btn.addEventListener("click", function () { selectTrack(key); });
+      var lane = row.appendChild(el("div", "tl-lane"));
+      lane.dataset.key = key;
+      grid(lane, false);
+      var isChannel = key.charAt(0) === "c", isRoom = (contacts[key.slice(2)] || {}).type === 3;
+      var clips = [];
+      (byKey[key] || []).forEach(function (m) {
+        var ts = msgTs(m);
+        var c = el("div", "clip" + (m.out ? " out" : "") + (m.st === "failed" ? " failed" : "") + (tl.open === m.id ? " open" : ""));
+        var body = c.appendChild(el("div", "body"));
+        if (m.out) body.appendChild(el("span", "who", "You"));
+        else if (m.name && (isChannel || isRoom)) body.appendChild(el("span", "who", m.name));
+        if (!m.out && m.name) c.style.setProperty("--sender", senderColour(m.name));
+        textWithMentions(body, m.text);
+        var st = m.st === "failed" ? " · Failed" : m.st === "unconfirmed" ? " · Not confirmed" : "";
+        c.appendChild(el("div", "when", fmtDay(ts) + " " + fmtTime(ts) + st));
+        c.style.left = Math.round((ts - start) * pps) + "px";
+        c.style.maxWidth = Math.round(Math.min(300, W * 0.72)) + "px";
+        c.title = fmtTime(ts) + (m.name && !m.out ? " " + m.name : "") + ": " + m.text;
+        c.dataset.id = m.id;
+        lane.appendChild(c);
+        clips.push(c);
+      });
+      lanes.push({ lane: lane, clips: clips });
+      frag.appendChild(row);
+    });
+    if (!keys.length) frag.appendChild(el("div", "tl-empty", "No conversations yet."));
+    board.textContent = "";
+    board.appendChild(frag);
+
+    // Stack bubbles that would overlap: read every size first, then place them.
+    lanes.forEach(function (l) {
+      l.sizes = l.clips.map(function (c) { return { x: c.offsetLeft, w: c.offsetWidth, h: c.offsetHeight }; });
+    });
+    lanes.forEach(function (l) {
+      var placed = [], bottom = 0;
+      l.sizes.forEach(function (s, i) {
+        // a bubble that would run off the right edge (the newest ones) is pulled back into view
+        if (s.x + s.w > W - 4 && s.x < W) { s.x = Math.max(0, W - 4 - s.w); l.clips[i].style.left = s.x + "px"; }
+        var y = 6, moved = true;
+        while (moved) {
+          moved = false;
+          for (var j = 0; j < placed.length; j++) {
+            var p = placed[j];
+            if (s.x < p.x + p.w + 4 && p.x < s.x + s.w + 4 && y < p.y + p.h + 3 && p.y < y + s.h + 3) { y = p.y + p.h + 3; moved = true; }
+          }
+        }
+        s.y = y;
+        placed.push(s);
+        l.clips[i].style.top = y + "px";
+        bottom = Math.max(bottom, y + s.h);
+      });
+      l.lane.style.height = Math.max(64, bottom + 8) + "px";
+    });
+    board.scrollTop = top;
+    var to = $("tlTo");
+    to.textContent = tl.key ? convTitle(tl.key) : "";
+    to.style.setProperty("--track", tl.key ? "hsl(" + hue(convTitle(tl.key) || "?") + ",65%,62%)" : "");
+    $("tlText").disabled = !tl.key;
+  }
+  var tlFrame = 0;
+  function renderTimelineSoon() {
+    if (tlFrame) return;
+    tlFrame = requestAnimationFrame(function () { tlFrame = 0; renderTimeline(); });
+  }
+  function setSpan(span, anchor) {
+    span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
+    if (!tl.live) {
+      // keep the time under the pointer (or the middle) where it is
+      var f = anchor == null ? 0.5 : anchor;
+      tl.start = tl.start + tl.span * f - span * f;
+    }
+    tl.span = span;
+    tlPersist();
+    renderTimelineSoon();
+  }
+  function pan(seconds) {
+    tl.live = false;
+    tl.start += seconds;
+    renderTimelineSoon();
+  }
+  $("tlZoom").addEventListener("input", function () {
+    setSpan(MIN_SPAN * Math.pow(MAX_SPAN / MIN_SPAN, 1 - Number($("tlZoom").value) / 1000));
+  });
+  $("tlEarlier").addEventListener("click", function () { pan(-tl.span / 2); });
+  $("tlLater").addEventListener("click", function () { pan(tl.span / 2); });
+  $("tlLive").addEventListener("click", function () { tl.live = true; renderTimeline(); });
+  (function () {
+    var board = $("board"), drag = null, dragEnded = 0;
+    function laneWidth() { var l = board.querySelector(".tl-lane"); return l ? l.clientWidth : board.clientWidth; }
+    board.addEventListener("pointerdown", function (e) {
+      tl.down = true;
+      if (e.button !== 0 || e.target.closest(".tl-name")) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: tl.start, moved: false, live: tl.live };
+      if (tl.live) drag.start = Date.now() / 1000 - tl.span * LIVE_AT;
+    });
+    board.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x;
+      if (!drag.moved) {
+        if (Math.abs(dx) < 6) return;
+        // a mostly vertical touch drag scrolls the rows instead
+        if (e.pointerType !== "mouse" && Math.abs(e.clientY - drag.y) > Math.abs(dx)) { drag = null; return; }
+        drag.moved = true;
+        board.classList.add("dragging");
+        try { board.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      tl.live = false;
+      tl.start = drag.start - dx / laneWidth() * tl.span;
+      renderTimelineSoon();
+    });
+    function end(e) {
+      tl.down = false;
+      if (!drag || e.pointerId !== drag.id) return;
+      if (drag.moved) dragEnded = Date.now();
+      drag = null;
+      board.classList.remove("dragging");
+    }
+    board.addEventListener("pointerup", end);
+    board.addEventListener("pointercancel", end);
+    board.addEventListener("click", function (e) {
+      // the click some browsers send at the end of a drag isn't a tap
+      if (Date.now() - dragEnded < 350) return;
+      var clip = e.target.closest(".clip");
+      if (clip) { tl.open = tl.open === clip.dataset.id ? null : clip.dataset.id; renderTimeline(); return; }
+      // a tap on an empty part of a row picks that conversation
+      var lane = e.target.closest(".tl-lane");
+      if (lane && lane.dataset.key && lane.dataset.key !== tl.key) selectTrack(lane.dataset.key);
+    }, true);
+    board.addEventListener("wheel", function (e) {
+      var x = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      if (e.ctrlKey) {
+        // trackpad pinch (and Ctrl+wheel) zooms around the pointer
+        e.preventDefault();
+        var lane = board.querySelector(".tl-lane"), r = lane ? lane.getBoundingClientRect() : null;
+        var f = r && r.width ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0.5;
+        setSpan(tl.span * Math.exp(e.deltaY * 0.01), f);
+      } else if (x) {
+        e.preventDefault();
+        pan(x / laneWidth() * tl.span);
+      }
+    }, { passive: false });
+  })();
+  wireComposer(TL);
+  window.addEventListener("resize", renderTimelineSoon);
+  setInterval(function () { if (tl.live && !tl.down && !document.hidden) renderTimeline(); }, 1000);
+
   // ---------- tabs
   function showTab(name) {
-    ["chats", "contacts", "settings"].forEach(function (t) {
+    ["chats", "timeline", "contacts", "settings"].forEach(function (t) {
       $(t).classList.toggle("hidden", t !== name);
       $("tab" + t.charAt(0).toUpperCase() + t.slice(1)).setAttribute("aria-pressed", t === name ? "true" : "false");
     });
     if (name === "contacts") { renderContacts(); loadContacts(); }
+    if (name === "timeline") { loadDraft(TL); renderTimeline(); }
+    if (name === "chats" && current) loadDraft(CH);
   }
   $("tabChats").addEventListener("click", function () { showTab("chats"); });
+  $("tabTimeline").addEventListener("click", function () { showTab("timeline"); });
   $("tabContacts").addEventListener("click", function () { showTab("contacts"); });
   $("tabSettings").addEventListener("click", function () { showTab("settings"); loadState(); });
 
