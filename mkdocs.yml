@@ -1,11 +1,11 @@
 site_name: Farscape Firmware Docs
 site_url: https://eastmesh.github.io/farscape-firmware/
-site_description: MeshCore companion firmware with a built-in chat page, plus the repeater and room server builds inherited from MeshCore-EastMesh
+site_description: MeshCore companion firmware for ESP32 boards with a built-in chat page
 
 repo_name: eastmesh/farscape-firmware
 repo_url: https://github.com/eastmesh/farscape-firmware
-edit_uri: edit/main/eastmesh-docs/
-docs_dir: eastmesh-docs
+edit_uri: edit/main/docs/
+docs_dir: docs
 
 theme:
   name: material
@@ -38,13 +38,4 @@ extra_css:
 nav:
   - Home: index.md
   - Farscape Web Companion: companion-web.md
-  - Local Builds: local-builds.md
-  - CLI Reference: custom-cli.md
-  - Boards: boards.md
-  - Releases: releases.md
-  - Observer: observer.md
-  - Observer MQTT Bridge: observer-mqtt-bridge.md
-  - Room Server: room-server.md
-  - Migration: migration.md
-  - Web Panel: web-panel.md
-  - Repeater API: api.md
+  - Build and Flash: local-builds.md

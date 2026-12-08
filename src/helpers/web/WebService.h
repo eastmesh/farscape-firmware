@@ -22,8 +22,6 @@ public:
 
   bool setWebEnabled(bool enabled);
   bool isWebEnabled() const { return _prefs.web_enabled != 0; }
-  bool setWebStatsEnabled(bool enabled);
-  bool isWebStatsEnabled() const { return _prefs.web_stats_enabled != 0; }
 
   void formatWebStatusReply(char* reply, size_t reply_size) const;
   bool isPanelRunning() const { return _panel.isRunning(); }

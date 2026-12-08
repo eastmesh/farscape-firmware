@@ -19,6 +19,5 @@ venv/
 __pycache__/
 *.py[cod]
 platformio.local.ini
-src/helpers/mqtt/generated/
 site/
 debug/

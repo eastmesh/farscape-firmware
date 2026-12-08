@@ -1,10 +1,11 @@
 [project]
-name = "meshcore-eastmesh"
+name = "farscape-firmware"
 version = "0.1.0"
-description = "Python tooling for EastMesh workflows on top of MeshCore"
+description = "Build tooling for Farscape Firmware, a MeshCore web companion"
 requires-python = ">=3.11"
 dependencies = [
     "platformio>=6.1.18,<7",
+    "pip",  # the ESP32-C6 platform installs its Python packages with pip
 ]
 
 [dependency-groups]

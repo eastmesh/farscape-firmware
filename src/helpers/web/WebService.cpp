@@ -41,7 +41,6 @@ void WebService::suspendForOTA() {
 void WebService::prepareForOTAStart() {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   _suspended_for_ota = true;
-  _panel.stopRedirectServer();
 #endif
 }
 
@@ -82,11 +81,6 @@ bool WebService::setWebEnabled(bool enabled) {
   return ok;
 }
 
-bool WebService::setWebStatsEnabled(bool enabled) {
-  _prefs.web_stats_enabled = enabled ? 1 : 0;
-  return savePrefs();
-}
-
 void WebService::formatWebStatusReply(char* reply, size_t reply_size) const {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   if (_runner == nullptr || _prefs.web_enabled == 0) {
@@ -106,7 +100,7 @@ void WebService::formatWebStatusReply(char* reply, size_t reply_size) const {
     return;
   }
 
-  snprintf(reply, reply_size, "> web:up url:https://%s/ auth:%s heals:%u deferred:%u",
+  snprintf(reply, reply_size, "> web:up url:http://%s/ auth:%s heals:%u deferred:%u",
            (sta_up ? WiFi.localIP() : WiFi.softAPIP()).toString().c_str(), _panel.hasSessionToken() ? "unlocked" : "locked",
            _panel.restartCount(), _panel.startDeferredCount());
 #else
@@ -117,9 +111,6 @@ void WebService::formatWebStatusReply(char* reply, size_t reply_size) const {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
 void WebService::ensureWebServer() {
   if (_suspended_for_ota) {
-    if (_panel.isRunning()) {
-      _panel.stopRedirectServer();
-    }
     return;
   }
   if (_runner == nullptr || _prefs.web_enabled == 0) {
@@ -154,7 +145,7 @@ void WebService::healIfStarved(unsigned long now_ms) {
   }
   _last_heal_ms = now_ms;
   _panel.noteRestart();
-  Serial.printf("[WEB] heap starved (largest internal block too small for TLS), restarting web panel (count=%u)\n",
+  Serial.printf("[WEB] heap starved (largest internal block too small), restarting web panel (count=%u)\n",
                 _panel.restartCount());
   _panel.stop(false);
   _last_start_attempt_ms = 0;  // let ensureWebServer() retry immediately (subject to the heap gate)

@@ -1,0 +1,150 @@
+# Farscape Web Companion
+
+The `*_companion_radio_web` builds are MeshCore companion radios with a chat page built in. The radio joins your Wi-Fi, or opens its own setup network when it can't, and any browser on that network can open it to read and send messages. No app or computer needs to stay connected.
+
+It runs on ESP32 boards: ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. nRF52 and RP2040 boards have no Wi-Fi, so they can't run it. See [Supported boards](#supported-boards) for the build to use.
+
+Each browser also keeps its own copy of the last 1,500 messages it has seen, so history stays visible in that browser after the device restarts.
+
+![The chat page in dark mode: conversations on the left, a channel's messages and the composer on the right](./_assets/companion_web_chat_dark.png)
+
+*Screenshots on this page come from the page's test server, with made-up names and messages.*
+
+## Get the firmware
+
+There are no prebuilt releases yet. Build and flash it over USB with [uv](https://docs.astral.sh/uv/getting-started/installation/), from the repository folder:
+
+```bash
+uv sync
+uv run pio run -e heltec_v4_companion_radio_web -t upload
+```
+
+Use your board's build from [Supported boards](#supported-boards) in place of `heltec_v4_companion_radio_web`, and add `--upload-port <port>` if more than one serial device is connected. The first build downloads the ESP32 toolchain, which takes a few minutes. See [Build and Flash](./local-builds.md) for more.
+
+Once the device runs this firmware, install later builds from **Settings → Firmware** with `.pio/build/<build>/firmware.bin`.
+
+## Supported boards
+
+None of these builds has been tested on hardware yet. They all compile, except the three marked: those need an e-ink display library that couldn't be downloaded when the list was made. Boards with PSRAM keep 2,000 messages on the device and boards without keep 160. Boards marked *no screen* have no display support in this firmware.
+
+| Board | Build | Chip | History on the device | Notes |
+| --- | --- | --- | --- | --- |
+| DakeFPV 2.4G Nano Pro (ExpressLRS receiver) | `DakeFPV_2_4G_Nano_Pro_companion_radio_web` | ESP32-C3 | 160 | no screen; 2.4 GHz |
+| DFRobot LoRaWAN ESP32-S3 | `DFRobot_LoRaWAN_ESP32S3_companion_radio_web` | ESP32-S3 | 160 |  |
+| Ebyte EoRa-S3 | `Ebyte_EoRa-S3_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Generic ESP32 + E22 module | `Generic_E22_sx1262_companion_radio_web`<br>`Generic_E22_sx1268_companion_radio_web` | ESP32 | 160 | no screen |
+| Heltec CT62 | `Heltec_ct62_companion_radio_web` | ESP32-C3 | 160 |  |
+| Heltec RC32 | `heltec_rc32_companion_radio_web`<br>`heltec_rc32_without_display_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Heltec V2 | `Heltec_v2_companion_radio_web` | ESP32 | 160 |  |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | ESP32-S3 | 160 |  |
+| Heltec V4 (OLED or TFT) | `heltec_v4_companion_radio_web`<br>`heltec_v4_tft_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Heltec V4 R8 (OLED or TFT) | `heltec_v4_r8_companion_radio_web`<br>`heltec_v4_r8_tft_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Heltec Vision Master E213 | `Heltec_E213_companion_radio_web` | ESP32-S3 | 2,000 | build not checked yet |
+| Heltec Vision Master E290 | `Heltec_E290_companion_radio_web` | ESP32-S3 | 2,000 | build not checked yet |
+| Heltec Vision Master T190 | `Heltec_T190_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Heltec Wireless Paper | `Heltec_Wireless_Paper_companion_radio_web` | ESP32-S3 | 160 | build not checked yet |
+| Heltec Wireless Stick Lite V3 | `Heltec_WSL3_companion_radio_web` | ESP32-S3 | 160 |  |
+| Heltec Wireless Tracker | `Heltec_Wireless_Tracker_companion_radio_web` | ESP32-S3 | 160 |  |
+| Heltec Wireless Tracker V2 | `heltec_tracker_v2_companion_radio_web` | ESP32-S3 | 160 |  |
+| LilyGo T-Beam (SX1262 or SX1276) | `Tbeam_SX1262_companion_radio_web`<br>`Tbeam_SX1276_companion_radio_web` | ESP32 | 2,000 |  |
+| LilyGo T-Beam 1W | `LilyGo_TBeam_1W_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| LilyGo T-Beam Supreme | `T_Beam_S3_Supreme_SX1262_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| LilyGo T-Deck | `LilyGo_TDeck_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| LilyGo T-ETH Elite | `LilyGo_TETH_Elite_sx1262_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| LilyGo T-LoRa C6 | `LilyGo_Tlora_C6_companion_radio_web` | ESP32-C6 | 160 |  |
+| LilyGo T-LoRa V2.1-1.6 | `LilyGo_TLora_V2_1_1_6_companion_radio_web` | ESP32 | 160 |  |
+| LilyGo T3-S3 (SX1262 or SX1276) | `LilyGo_T3S3_sx1262_companion_radio_web`<br>`LilyGo_T3S3_sx1276_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| M5Stack Unit C6L | `M5Stack_Unit_C6L_companion_radio_web` | ESP32-C6 | 160 |  |
+| Meshadventurer (SX1262 or SX1268) | `Meshadventurer_sx1262_companion_radio_web`<br>`Meshadventurer_sx1268_companion_radio_web` | ESP32 | 160 |  |
+| Meshimi | `Meshimi_companion_radio_web` | ESP32-C6 | 160 |  |
+| Meshnology W12 | `meshnology_w12_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Nibble Screen Connect | `nibble_screen_connect_companion_radio_web` | ESP32-S3 | 160 |  |
+| Nibble Zero Connect | `nibble_zero_connect_companion_radio_web` | ESP32-S3 | 160 |  |
+| RAK3112 | `RAK_3112_companion_radio_web` | ESP32-S3 | 160 |  |
+| Station G2 | `Station_G2_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Station G3 (ESP32) | `Station_G3_ESP32_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Tenstar ESP32-C3 (SX1262 or SX1268) | `Tenstar_C3_sx1262_companion_radio_web`<br>`Tenstar_C3_sx1268_companion_radio_web` | ESP32-C3 | 160 | no screen |
+| ThinkNode M2 | `ThinkNode_M2_companion_radio_web` | ESP32-S3 | 160 |  |
+| ThinkNode M5 | `ThinkNode_M5_companion_radio_web` | ESP32-S3 | 160 |  |
+| ThinkNode M7 | `ThinkNode_M7_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| ThinkNode M9 | `ThinkNode_M9_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Unified ESP32-C3 LR1121 (ExpressLRS receiver) | `unified_esp32c3_lr1121_rx_companion_radio_web` | ESP32-C3 | 160 | no screen; 2.4 GHz |
+| Waveshare ESP32-S3 LR1121 | `Waveshare_S3_LR1121_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| WHY2025 badge | `WHY2025_badge_companion_radio_web` | ESP32-C6 | 160 |  |
+| Xiao ESP32-C3 | `Xiao_C3_companion_radio_web` | ESP32-C3 | 160 |  |
+| Xiao ESP32-C6 | `Xiao_C6_companion_radio_web` | ESP32-C6 | 160 |  |
+| Xiao ESP32-S3 | `Xiao_S3_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Xiao ESP32-S3 + LoRa2021F33 (2.4 GHz) | `Xiao_S3_LoRa2021F33-2G4_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Xiao ESP32-S3 + Wio-SX1262 | `Xiao_S3_WIO_companion_radio_web` | ESP32-S3 | 2,000 |  |
+
+## First setup
+
+1. Flash the build and power the radio.
+2. With no Wi-Fi saved, it opens an open network called **Farscape-XXXX** (`XXXX` is the start of its public key). Join it.
+3. Open `http://192.168.4.1/`.
+4. Sign in with the password **password**.
+5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The device moves to your network and the setup network closes.
+6. Find the device's new address from your router, or open `http://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
+7. Change the web password in **Settings → Web password**. The page reminds you until you do.
+
+If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
+
+## Using it
+
+- **Chats** lists channels and conversations, newest first, with unread counts. Pick one to read it and write in the box at the bottom. Enter sends; Shift+Enter starts a new line.
+- The box shows how many bytes are left in the message. Longer messages are split between words and the parts are sent five seconds apart.
+- Tap a message for **Reply** (starts your message with `@[name]`), **Copy**, and **Send again** for a direct message that failed or wasn't confirmed.
+- **＋** adds a channel: type `#name` for a hashtag channel, or a name, a space and the 32-digit hex secret for a private one. **Remove** in a channel's header removes it from the device.
+- **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
+- **Contacts** lists everything the radio knows. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
+- **Settings** has the device name, adverts, Wi-Fi, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+
+![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./_assets/companion_web_timeline.png)
+
+![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
+
+![Settings: device name, adverts, Wi-Fi and the setup network option](./_assets/companion_web_settings.png)
+
+Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
+
+The device's clock is set from network time while it's on your Wi-Fi. On the setup network, the page gives it your browser's time instead.
+
+## MeshCore apps
+
+The MeshCore apps can still connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware. Messages they send and receive also appear in the web page's history. A message is removed from the device's queue once an app collects it, but stays in the web history.
+
+## CLI
+
+These work from the CLI in a MeshCore app and from the serial rescue console.
+
+| Command | What it does |
+| --- | --- |
+| `set wifi.ssid <name>` / `set wifi.pwd <password>` | Join a network (each change reconnects) |
+| `set wifi.clear` | Forget the network |
+| `get wifi.status` | Connection, address and signal |
+| `wifi.reconnect` | Reconnect now |
+| `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open |
+| `get web.status` | Web server state and address |
+| `set web.password <password>` | 4 to 32 characters, no spaces |
+
+Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
+
+## Security
+
+- The page uses plain HTTP, not HTTPS. Your Wi-Fi's own encryption (WPA2 or WPA3) protects it from outsiders, but anyone already on the same network can see the web password, the session and messages as they cross it. Use it on a home network you trust, never on public Wi-Fi.
+- Anyone on the same network who knows the password can read and send messages and change settings. Change the default password, and don't expose the device to the internet.
+- The setup network has no Wi-Fi password, so the Wi-Fi password you enter there can be read by anyone nearby who is watching. It only opens while Wi-Fi isn't working; set Wi-Fi up somewhere private, and change your Wi-Fi password if you think someone was listening.
+- The device dropped HTTPS so the memory a TLS session needs can hold message history instead (see the boards table above).
+- Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Changing the password doesn't sign out browsers that are already signed in.
+
+## Working on the page
+
+The page's source is `src/helpers/web/companion/login.html` and `app.html`. After editing them, run:
+
+```bash
+python3 tools/build-companion-panel.py
+```
+
+to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). The mock answers the same requests as the firmware, with made-up contacts and traffic.
+
+The page avoids features missing from Safari 15 (iOS 15), such as `<dialog>`, `color-mix()` and `dvh` units, and falls back where `requestSubmit()` is missing.
