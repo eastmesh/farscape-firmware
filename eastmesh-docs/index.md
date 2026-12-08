@@ -1,69 +1,51 @@
-# MeshCore EastMesh Docs
+# Farscape Firmware Docs
 
-MeshCore-EastMesh keeps the upstream MeshCore firmware intact and publishes these firmware tracks, depending on how the device needs to connect:
+Farscape Firmware is MeshCore companion firmware with a chat page built in. The radio joins your home Wi-Fi, or opens its own setup network when it can't, and any phone or computer on that network can read and send messages from a browser. It's part of the [Farscape](https://github.com/eastmesh/farscape) project.
 
-- `repeater-bridge-espnow`: use this when you need a plain upstream-style repeater ESP-NOW bridge without MQTT uplink or the EastMesh web panel.
-- `observer-eastmesh`: use this for a Wi-Fi repeater that should publish to an MQTT broker and, on supported ESP32 boards, offer the optional local web panel for setup and troubleshooting.
-- `observer-eastmesh-bridge-espnow`: use this when one repeater needs both MQTT uplink and ESP-NOW bridge duties, including bridge channel/secret controls for keeping the bridge aligned with Wi-Fi.
-- `observer-eastmesh-bridge-mqtt`: use this when an observer should also relay mesh packets to other bridge nodes through an MQTT broker you run, linking meshes that radio can't reach.
-- `room-server-eastmesh-bridge-mqtt`: use this for a room server with Wi-Fi and a web panel whose posts sync with other room servers on the same broker and topic. It also bridges and repeats mesh packets like the observer MQTT bridge.
+![The Farscape web companion's chat page](./_assets/companion_web_chat_dark.png)
 
-For Wi-Fi-connected companion devices, use the official upstream MeshCore `*_companion_radio_wifi` firmware. It now supports persisted Wi-Fi settings natively, so EastMesh no longer publishes its own `companion-wifi` track.
+## Start here
+
+- **Set up and use the web companion:** [Farscape Web Companion](./companion-web.md)
+- **Build and flash it:** [Build Locally With uv](./local-builds.md#farscape-web-companion)
+- **Look up a command:** [CLI Reference](./custom-cli.md#farscape-web-companion-commands)
+
+Web companion builds:
+
+| Board | Build | Message history on the device |
+| --- | --- | --- |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
+
+There are no prebuilt releases yet: build the firmware from source and flash it over USB. Later updates can be installed from the page.
+
+## Also in this repository
+
+This firmware started from [MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh), and that project's repeater and room server builds are still here. Their guides are kept as they were in MeshCore-EastMesh:
+
+- [Compare Boards](./boards.md)
+- [Observer](./observer.md): Wi-Fi repeaters that publish to MQTT
+- [Observer MQTT Bridge](./observer-mqtt-bridge.md): linking meshes through an MQTT broker you run
+- [Room Server](./room-server.md): room servers whose posts sync through MQTT
+- [Use the Repeater Web Panel](./web-panel.md) and [Use the Repeater Web API](./api.md)
+- [Migration From xJARiD/MeshCore](./migration.md)
+- [Download and Flash Releases](./releases.md)
+
+This repository doesn't publish releases of those builds. The release and flasher links in those guides lead to MeshCore-EastMesh's releases and the [EastMesh Flasher](https://flasher.eastmesh.au), or you can build them here. Observer builds feed EastMesh's network telemetry and are meant for Eastern Australia repeaters only.
 
 !!! note "ESP-NOW bridges and MQTT bridges do different jobs"
 
-    The ESP-NOW bridge tracks are for bridging two nearby repeaters that operate on different MeshCore radio configs, for example one repeater on `Australia (Narrow)` and another on `Australia (Mid)`. They are not MQTT-over-WAN, VPN, or internet tunnel releases.
+    The ESP-NOW bridge builds link two nearby repeaters that use different MeshCore radio configs, for example one on `Australia (Narrow)` and another on `Australia (Mid)`. They are not MQTT-over-WAN, VPN, or internet tunnels.
 
-    The MQTT bridge tracks (`observer-eastmesh-bridge-mqtt` and `room-server-eastmesh-bridge-mqtt`) relay encrypted mesh packets through an MQTT broker you run, so the bridged nodes can be on the same LAN or far apart.
+    The MQTT bridge builds (`*_repeater_observer_mqtt_bridge` and `*_room_server_mqtt_bridge`) relay encrypted mesh packets through an MQTT broker you run, so the bridged nodes can be on the same LAN or far apart.
 
-If you want guidance first, start with:
+## Current scope
 
-- [Compare Boards](./boards.md)
-- [Download and Flash Releases](./releases.md)
+These docs cover what this repository adds to MeshCore. For general MeshCore behaviour, radio operation and upstream firmware concepts, see [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore).
 
-If you already know your board and just want the quickest path, skip the docs and open the flasher:
+## Australian regional references
 
-- [Open the EastMesh Flasher](https://flasher.eastmesh.au)
-
-## I Want To
-
-- choose a board: start with [Compare Boards](./boards.md)
-- flash firmware with guidance: start with [Download and Flash Releases](./releases.md)
-- flash firmware now: open the [EastMesh Flasher](https://flasher.eastmesh.au)
-- set up an observer after flashing: use the [Observer guide](./observer.md) and [Use the Repeater Web Panel](./web-panel.md)
-- link meshes through an MQTT broker: use the [Observer MQTT Bridge guide](./observer-mqtt-bridge.md)
-- set up a synced room server: use the [Room Server guide](./room-server.md)
-- look up an EastMesh CLI command: use the [CLI Reference](./custom-cli.md)
-- automate or script against a repeater: use [Use the Repeater Web API](./api.md)
-- build firmware locally: use [Build Locally With uv](./local-builds.md)
-
-## End User Guides
-
-- [Compare Boards](./boards.md)
-- [Download and Flash Releases](./releases.md)
-- [Observer](./observer.md)
-- [Observer MQTT Bridge](./observer-mqtt-bridge.md)
-- [Room Server](./room-server.md)
-- [Migration From xJARiD/MeshCore](./migration.md)
-- [Use the Repeater Web Panel](./web-panel.md)
-- [Use the Repeater Web API](./api.md)
-- [CLI Reference](./custom-cli.md)
-
-## Developer Notes
-
-- [Build Locally With uv](./local-builds.md)
-
-## Current Scope
-
-This docs site only covers the EastMesh-specific pieces in this repository.
-
-For general MeshCore behaviour, radio operation, and upstream firmware concepts, refer to the upstream project:
-
-- [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore)
-
-## Australian Regional References
-
-These references are community-maintained rather than official project documentation, but they are still useful for Australian regional setup notes, local conventions, and area-specific MeshCore references.
+These references are community-maintained rather than official project documentation, but they are useful for Australian regional setup notes, local conventions and area-specific MeshCore references.
 
 ### ACT / NSW / QLD / SA / TAS / VIC
 

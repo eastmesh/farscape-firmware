@@ -2,42 +2,63 @@
 
 ## Purpose
 
-EastMesh layer on top of upstream MeshCore.
+Farscape Firmware: MeshCore companion firmware with a built-in chat page (the Farscape web companion), on top of code copied from MeshCore-EastMesh, which is itself built on upstream MeshCore.
 
-**Default:** preserve upstream behavior.  
-Only modify code for clearly scoped EastMesh features:
+Main area of work:
 
-- `*_repeater_observer`
-- MQTT uplink/broker
-- repeater web panel
-- docs, releases, automation
+- the web companion: `*_companion_radio_web` builds, `examples/companion_radio/FarscapeWeb.*` and `MyMeshWeb.cpp`, the page in `src/helpers/web/companion/`, and its `FARSCAPE_*` hooks in `examples/companion_radio/MyMesh.cpp` and `main.cpp`
+- docs and tooling for it
+
+Inherited from MeshCore-EastMesh and kept working, but not the focus:
+
+- `*_repeater_observer`, ESP-NOW and MQTT bridge, and `*_room_server_mqtt_bridge` builds
+- MQTT uplink, the repeater and room server web panels
+
+**Default:** preserve upstream MeshCore and inherited EastMesh behaviour. Keep companion changes behind `FARSCAPE_WEB` / `FARSCAPE_COMPANION` so other builds, including the stock `*_companion_radio_wifi` builds, are unchanged.
 
 ## Principles
 
 - Minimal, targeted changes
 - Prefer additive over modifying upstream code
 - Avoid unrelated refactors
-- Maintain parity with upstream behavior
+- Maintain parity with upstream behaviour outside the web companion
 
 ## Guardrails
 
-### Upstream
+### Upstream and inherited code
 
 - Do not modify unrelated MeshCore logic
-- Do not change CLI semantics unless explicitly required
+- Do not change existing CLI semantics unless explicitly required (the web companion's own `wifi.*` commands replace the companion's only in `FARSCAPE_WEB` builds)
 - Do not introduce breaking changes to existing targets
+- `src/helpers/web/WebPanelServer.*` is shared with the repeater and room server panels: put companion-only code under `FARSCAPE_COMPANION`, and build one observer and one room server target after changing it
 
-### Docs (update in same PR when practical)
+### Web companion
 
-| Change                | File                 |
-| --------------------- | -------------------- |
-| CLI                   | `eastmesh-docs/custom-cli.md` (reference) + the build's guide below |
-| Observer behaviour    | `eastmesh-docs/observer.md`   |
+- **Threading:** the web server runs on its own task. Anything touching the mesh, contacts, channels or message history must run on the main loop: go through `FarscapeWeb::submit()` as `/api/farscape` and `/api/command` do.
+- **Page source:** edit `src/helpers/web/companion/*.html`, then run `python3 eastmesh-tools/build-companion-panel.py` and commit the regenerated `src/helpers/web/CompanionPanelHtml.h` with it. Never edit the header by hand.
+- **API changes:** keep `eastmesh-tools/companion-panel-mock.py` answering the same as `MyMeshWeb.cpp`.
+- **Browser support:** the page supports current browsers and Safari 15 (iOS/iPadOS 15). Don't use features missing there (`<dialog>`, `color-mix()`, `dvh`, `:has()`, `Array.prototype.at`, `structuredClone`), or add a fallback that runs only where the feature is missing. Time double taps yourself rather than trusting `click.detail`.
+- **Testing the page:** drive it against the mock in a browser, normally and with touch (`hasTouch`) at phone size, and say what you checked and whether a fallback was needed.
+- **Memory:** boards without PSRAM (Heltec V3) are tight. Allocate large buffers with `heap_caps_malloc` preferring SPIRAM, as `FarscapeWeb` and `WebPanelServer` do, and keep per-request buffers off the httpd stack.
+
+### Docs (update in the same change when practical)
+
+| Change | File |
+| --- | --- |
+| Web companion behaviour, page, setup | `eastmesh-docs/companion-web.md` |
+| Web companion CLI | `eastmesh-docs/custom-cli.md` (Farscape Web Companion Commands) + `companion-web.md` |
+| New web companion board | `README.md`, `eastmesh-docs/index.md`, `companion-web.md`, `local-builds.md`, `boards.md` |
+| Page look (worth new screenshots) | `eastmesh-docs/_assets/companion_web_*.png` (see below) |
+| Inherited CLI | `eastmesh-docs/custom-cli.md` (reference) + the build's guide |
+| Observer behaviour | `eastmesh-docs/observer.md` |
 | MQTT bridge behaviour | `eastmesh-docs/observer-mqtt-bridge.md` |
 | Room server behaviour, room panel | `eastmesh-docs/room-server.md` |
-| Web panel UI/behavior | `eastmesh-docs/web-panel.md` (observer panel)  |
-| Releases              | `release-notes.yml`  |
-| Flashing guidance     | `eastmesh-docs/releases.md`   |
+| Repeater web panel UI/behaviour | `eastmesh-docs/web-panel.md` |
+| Building and flashing | `eastmesh-docs/local-builds.md` |
+
+### Screenshots
+
+README and docs screenshots come from the mock, never from a real device: run `python3 eastmesh-tools/companion-panel-mock.py --quiet --seed 7`, sign in, change the password (so the default-password bar is hidden) and capture at a device scale factor of 2. Keep the existing file names.
 
 ### Web Panel Gate
 
@@ -52,33 +73,28 @@ If editing `examples/simple_repeater/MyMesh.cpp`, also update `eastmesh-docs/cus
 
 Builds are expensive. Avoid unless necessary.
 
-Do NOT build for:
+Do NOT build firmware for:
 
-- docs / HTML / CSS only
-
-Prefer:
-
-- user-run local builds
-- reasoning over execution
+- docs only
+- page-only changes (HTML/CSS/JS in `src/helpers/web/companion/`): regenerate the header and test against the mock instead
 
 Build only if:
 
-- high-risk change
-- firmware behavior must be verified
+- C++ or build configuration changed
+- firmware behaviour must be verified
 
 ### Commands
 
 ```bash
 uv sync
 uv run pio run -e <env>
+uv run pio run -e heltec_v4_companion_radio_web -t upload --upload-port <port>
 uv run pio device monitor --port <port> --baud 115200
+python3 eastmesh-tools/build-companion-panel.py [--check]
+python3 eastmesh-tools/companion-panel-mock.py [--port 8080] [--quiet] [--seed N]
 uv run --group docs zensical serve
 uv run --group docs zensical build
 ```
-
-Do not assume `pio` is installed globally.
-
-## Common Commands
 
 List build targets:
 
@@ -86,129 +102,40 @@ List build targets:
 bash eastmesh-build.sh list
 ```
 
-Build a single target:
-
-```bash
-uv run pio run -e heltec_v4_repeater_observer
-uv run pio run -e T_Beam_S3_Supreme_SX1262_repeater_observer
-```
-
-Build with release-style metadata:
-
-```bash
-export FIRMWARE_VERSION=v1.15.0
-export EASTMESH_VERSION=v2026.5.1
-bash eastmesh-build.sh build-firmware heltec_v4_repeater_observer
-bash eastmesh-build.sh build-firmware T_Beam_S3_Supreme_SX1262_repeater_observer
-```
-
-Flash a target:
-
-```bash
-uv run pio run -e heltec_v4_repeater_observer -t upload --upload-port /dev/tty.usbmodemXXXX
-uv run pio run -e T_Beam_S3_Supreme_SX1262_repeater_observer -t upload --upload-port /dev/tty.usbmodemXXXX
-```
-
 ## Key Files
 
-- `eastmesh-build.sh` — EastMesh build wrapper
-- `build.sh` — upstream MeshCore build wrapper retained for merge hygiene
-- `platformio.ini`
-- `variants/eastmesh/platformio.ini`
-- `examples/simple_repeater/MyMesh.cpp`
-- `src/helpers/mqtt/MQTTUplink.cpp`
-- `eastmesh-docs/*.md`
-- `RELEASE.md`
-- `release-notes.yml`
+- `examples/companion_radio/FarscapeWeb.h`, `FarscapeWeb.cpp`: Wi-Fi (`NetworkService`), the web server (`WebService`), message history, main-loop hand-off, web companion CLI
+- `examples/companion_radio/MyMeshWeb.cpp`: `/api/farscape` JSON API
+- `examples/companion_radio/MyMesh.cpp`, `main.cpp`: `FARSCAPE_WEB` hooks (history, ACKs, CLI, deferred TCP/mDNS start)
+- `src/helpers/web/companion/`: page source; `src/helpers/web/CompanionPanelHtml.h` is generated from it
+- `src/helpers/web/WebPanelServer.cpp`: HTTPS server shared with the inherited panels
+- `variants/heltec_v4/platformio.ini`, `variants/heltec_v3/platformio.ini`: `*_companion_radio_web` builds
+- `eastmesh-tools/`: page generator, mock device, heap check script
+- `eastmesh-docs/*.md`: docs site (`mkdocs.yml`)
+- `eastmesh-build.sh`, `variants/eastmesh/platformio.ini`, `src/helpers/mqtt/MQTTUplink.cpp`: inherited EastMesh builds
 
-## Workflow Ownership
+## Workflows and Releases
 
-EastMesh workflows use the `eastmesh-*.yml` prefix in `.github/workflows/`.
+There is no Farscape release flow yet. The workflows inherited from MeshCore-EastMesh are parked in `.github/upstream-workflows/` so they don't run; `.github/workflows/` doesn't exist. Don't move them back or add release tags unless asked. `RELEASE.md` and `release-notes.yml` describe MeshCore-EastMesh's release process and are kept for reference.
 
-Upstream MeshCore workflows may remain under their original filenames for merge hygiene. Do not adapt them for EastMesh behavior; keep them close to upstream and disable them in GitHub Actions for this repository.
+## Pulling in Upstream Changes
 
-## Docs Sync Requirements
+This repository has no shared git history with MeshCore-EastMesh or MeshCore: it started as a copy of `xJARiD/MeshCore-EastMesh` at `6023dce74f72f309c5828ae3ea0314b21269fcaf`. When asked to bring in upstream fixes:
 
-If you change any of the following, update docs in the same PR when practical:
+- compare MeshCore-EastMesh from `6023dce` (or the last commit brought in) to the commit wanted, and apply that diff here on a branch
+- resolve conflicts so the web companion keeps working
+- say in the commit message which upstream commit the changes come from
 
-- Web-panel commands:
-  - update `eastmesh-docs/custom-cli.md`
-- Observer web-panel user-facing behavior, sections, controls, or troubleshooting:
-  - update `eastmesh-docs/web-panel.md`
-- EastMesh CLI additions or changed semantics:
-  - update `eastmesh-docs/custom-cli.md` (one-line reference entry)
-  - update the build's guide if behaviour or setup changes: `observer.md`, `observer-mqtt-bridge.md`, or `room-server.md`
-- Room server panel (`src/helpers/web/RoomPanelHtml.h`) behaviour or controls:
-  - update `eastmesh-docs/room-server.md`
-- Release/tag preparation:
-  - update `release-notes.yml`
-- Flashing/release asset guidance:
-  - update `eastmesh-docs/releases.md`
-
-## Observer Notes
-
-`*_repeater_observer` builds may include the local HTTPS web panel on supported ESP32 targets.
-
-Operational guidance already reflected in docs:
-
-- use for initial setup and troubleshooting
-- prefer `set web off` afterward for maximum heap headroom
-
-## Companion Firmware
-
-EastMesh no longer maintains a companion Wi-Fi track; `examples/companion_radio` follows upstream unchanged. Do not add EastMesh-specific companion features or `companion-wifi` tags.
-
-## Release Workflow
-
-Current tag formats:
-
-```bash
-git tag repeater-bridge-espnow-v1.15.0
-git tag observer-eastmesh-bridge-espnow-v2026.5.1
-git tag observer-eastmesh-bridge-mqtt-v2026.7.0
-git tag observer-eastmesh-v2026.5.1
-git tag room-server-eastmesh-bridge-mqtt-v2026.10.1
-```
-
-Rules:
-
-- `repeater-bridge-espnow` tags use the upstream MeshCore version directly
-- `observer-eastmesh-bridge-espnow` tags use the EastMesh release version in the tag
-- `observer-eastmesh-bridge-mqtt` tags use the EastMesh release version in the tag
-- `observer-eastmesh` tags use the EastMesh release version in the tag
-- `room-server-eastmesh-bridge-mqtt` tags use the EastMesh release version in the tag
-- GitHub Actions variable `OFFICIAL_MESHCORE_VERSION` supplies the upstream base version for Observer EastMesh, Observer ESP-NOW EastMesh, Observer MQTT Bridge EastMesh, and Room Server MQTT Bridge EastMesh release builds
-- if the upstream MeshCore release version changes, update `OFFICIAL_MESHCORE_VERSION` in GitHub before cutting release tags
-
-Typical release flow:
-
-1. Update `OFFICIAL_MESHCORE_VERSION` if upstream changed.
-2. Update `release-notes.yml` on `develop`.
-3. Merge the release PR from `develop` to `main`.
-4. Create the desired release tag or tags on the target commit on `main`.
-5. Push the tags.
-
-## Upstream Sync Workflow
-
-When asked to pull from upstream MeshCore:
-
-- pull from `meshcore-dev/MeshCore:dev`
-- start from local `develop`
-- create a temporary integration branch off `develop`
-- merge upstream `dev` into that temporary integration branch
-- resolve conflicts in a way that preserves EastMesh-specific changes
-- merge the finished integration branch back into `develop`
-
-Do not merge upstream directly into `main`.
+Develop on a branch and merge to `main`; there is no `develop` branch.
 
 ## Scope Boundaries
 
 Do NOT (unless asked):
 
-- rename tracks
-- change tag formats
-- expand cli without updating docs
-- change upstream CLI semantics
+- rename builds or change inherited build behaviour
+- re-enable the parked workflows or create release tags
+- expand the CLI without updating docs
+- change upstream CLI semantics outside `FARSCAPE_WEB` builds
 - introduce new versioning schemes
 
 ## Commit Messages
@@ -219,11 +146,10 @@ Use concise, conventional prefixes:
 - `fix:` bug fixes
 - `docs:` documentation changes
 - `chore:` maintenance, tooling, non-functional
-- `refactor:` code changes without behavior change
+- `refactor:` code changes without behaviour change
 
 Keep messages short and scoped.
 
 ## Decision Rule
 
-If a change is not clearly EastMesh-specific, do not modify the code.
-When uncertain, prefer no change or request clarification.
+If a change isn't clearly for the web companion or explicitly requested, don't modify upstream or inherited code. When uncertain, prefer no change or ask.

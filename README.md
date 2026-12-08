@@ -1,309 +1,105 @@
 # Farscape Firmware
 
-MeshCore companion firmware with a built-in web interface, for the [Farscape](https://github.com/eastmesh/farscape) project. The goal is an ESP32-S3 companion that joins your home Wi-Fi (or opens its own setup network if it can't) and serves a stripped-back Farscape interface from the device itself.
+MeshCore companion firmware with a chat page built in, for the [Farscape](https://github.com/eastmesh/farscape) project. The radio joins your home Wi-Fi, or opens its own setup network when it can't, and any phone or computer on that network can open it in a browser to read and send messages. No app or always-on computer is needed.
 
-This repository started as a copy of [xJARiD/MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh) at commit `6023dce74f72f309c5828ae3ea0314b21269fcaf` (4 December 2026), which is itself based on [MeshCore](https://github.com/meshcore-dev/MeshCore). It is maintained separately and is not a GitHub fork of either; history before that point lives in those repositories. The MIT license and copyright notices in [license.txt](license.txt) are kept.
+![The Farscape web companion's chat page in dark mode, showing a channel with sender-coloured messages and the composer](./eastmesh-docs/_assets/companion_web_chat_dark.png)
 
-The upstream GitHub Actions workflows are kept in `.github/upstream-workflows/` but are not active. Move one back to `.github/workflows/` to turn it on.
+## What it does
 
-**Web companion builds** (`heltec_v4_companion_radio_web`, `Heltec_v3_companion_radio_web`) serve the chat page. See [eastmesh-docs/companion-web.md](./eastmesh-docs/companion-web.md) for setup and use, and build one with:
+- **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `https://192.168.4.1/`, and enter your Wi-Fi details.
+- **Chat in the browser.** Channels and direct messages with unread counts and sender colours. Long messages are split between words and sent five seconds apart. Tap a message to reply, copy it or send it again.
+- **Contacts, channels and settings.** Search the radio's contacts, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
+- **Shared history.** The device keeps recent messages (400 on boards with PSRAM, 48 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
+- **MeshCore apps still work.** They connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware.
 
-```bash
-uv run pio run -e heltec_v4_companion_radio_web
-```
+The full guide is [Farscape Web Companion](./eastmesh-docs/companion-web.md).
 
-The rest of this README is the upstream MeshCore-EastMesh README, unchanged for now.
+## Screenshots
 
----
+These screenshots come from the page's test server (`eastmesh-tools/companion-panel-mock.py`), with made-up names and messages.
 
-# MeshCore-EastMesh
+### Chat
 
-MeshCore-EastMesh originates from the upstream MeshCore project:
+The page follows the system's light or dark setting.
 
-- <https://github.com/meshcore-dev/MeshCore>
+![Chat in light mode: the conversation list with unread counts beside a channel's messages](./eastmesh-docs/_assets/companion_web_chat_light.png)
 
-Credits to Scott Powell / Ripple Radios and the MeshCore contributors for the original firmware and project foundation.
+### Phone
 
-EastMesh is a community-driven mesh network across Eastern Australia. This repository provides tailored builds of MeshCore, including Observer firmware that integrates with our CoreScope telemetry platform.
+<p>
+  <img src="./eastmesh-docs/_assets/companion_web_phone_list.png" alt="Conversation list on a phone" width="300">
+  <img src="./eastmesh-docs/_assets/companion_web_phone_chat.png" alt="A channel on a phone, with Reply and Copy shown under a tapped message" width="300">
+</p>
 
-CoreScope (<https://core.eastmesh.au>) offers visibility into the network, including repeater status, observers, and mapping data.
+### Contacts
 
-**Observer builds feed EastMesh Core telemetry and are intended for Eastern Australia repeaters only**; running them elsewhere can skew shared network data.
+![Contacts list with type filter, route and when each was last heard](./eastmesh-docs/_assets/companion_web_contacts.png)
 
-## What This Repo Adds
+### Settings
 
-- `*_repeater_observer` firmware targets with:
-  - native WiFi
-  - MQTT over WSS with JWT auth
-  - optional local HTTPS config panel on supported ESP32 targets
-- `*_repeater_observer_espnow` firmware targets that add a local ESP-NOW mesh bridge
-- `*_repeater_bridge_espnow` firmware targets for a plain upstream-style repeater ESP-NOW bridge, without MQTT uplink or the EastMesh web panel
-- `*_repeater_observer_mqtt_bridge` firmware targets that add an MQTT mesh bridge through a broker you run
-- `*_room_server_mqtt_bridge` firmware targets: room servers with Wi-Fi, a web panel, an MQTT mesh bridge, and post sync between room servers
-- EastMesh-specific release workflows and versioning on top of upstream MeshCore releases
-- docs and release guidance for EastMesh users instead of the full upstream MeshCore docs set
+![Settings: device name, adverts, Wi-Fi and the setup network option](./eastmesh-docs/_assets/companion_web_settings.png)
 
-## MQTT Bridges And Synced Rooms
+## Supported boards
 
-The community asked for MQTT bridges and room servers that share posts, so we've built both:
+| Board | Build | Message history on the device |
+| --- | --- | --- |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
 
-- **Observer MQTT bridge** (`observer-eastmesh-bridge-mqtt`) links meshes that radio can't reach by relaying mesh packets through an MQTT broker.
-- **Room Server MQTT bridge** (`room-server-eastmesh-bridge-mqtt`) is a room server whose posts sync with every other room server on the same broker and topic. It also bridges and repeats mesh packets.
+Heltec V4 is the better choice: it has PSRAM and 16 MB of flash. Other ESP32-S3 boards can be added by copying one of these builds into the board's `platformio.ini`.
 
-Bridges aren't for everyone. Most repeaters should stay plain repeaters or observers, and a bridge should be a deliberate choice. Before you deploy one:
+## Get the firmware
 
-- **Every bridged packet is retransmitted on the other side.** Adverts, floods, and chat from one mesh are repeated over LoRa on the other, so both meshes carry more traffic and use more airtime. Bridging busy meshes can congest both.
-- **Talk to the people who run the meshes you're joining.** A bridge links meshes that may have been kept separate on purpose, by region, radio config, or community. Don't bridge into a shared mesh without agreement.
-- **Treat the broker as part of your network.** The bridge uses plain MQTT over TCP, not TLS. Use a broker with usernames and passwords, and don't run it open to the internet. Mesh messages stay MeshCore-encrypted end to end.
-- **Check your radio settings before you connect.** A bridge transmits traffic from elsewhere, so set the correct regional radio preset first. New installs start on the upstream default, which is not the Australian band.
-- **Room sync shares everything posted to the room.** Anyone with the same topic can read and post to every room on that topic. Posts made while a room server is offline are not delivered to it later.
+There are no prebuilt releases yet, so build it yourself:
 
-Setup is in the [Observer MQTT Bridge](./eastmesh-docs/observer-mqtt-bridge.md) and [Room Server](./eastmesh-docs/room-server.md) guides.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. From this folder, run `uv sync`.
+3. Connect the board over USB and run:
 
-## Releases
+   ```bash
+   uv run pio run -e heltec_v4_companion_radio_web -t upload
+   ```
 
-Prebuilt firmware is published on GitHub Releases:
+   Add `--upload-port <port>` if more than one serial device is connected.
 
-- <https://github.com/xJARiD/MeshCore-EastMesh/releases>
+The first build downloads the ESP32 toolchain, which takes a few minutes. Once the device runs this firmware, later updates can be installed from **Settings → Firmware** in the page, using `.pio/build/<build>/firmware.bin`.
 
-For flashing guidance, including when to use `.bin` vs `-merged.bin`, see:
+See [Build Locally With uv](./eastmesh-docs/local-builds.md) for more commands.
 
-- [eastmesh-docs/releases.md](./eastmesh-docs/releases.md)
+## Working on the page
 
-The custom firmware flasher site is:
-
-- <https://flasher.eastmesh.au/>
-
-## ExpressLRS Receivers (First Flash)
-
-Generic unified ExpressLRS ESP32-C3/LR1121 boards and the DakeFPV 2.4G 1W Nano Pro ship with ExpressLRS and usually have no USB serial. Flash EastMesh with ExpressLRS OTA using **application-only** `firmware.bin` (not `-merged.bin`).
-
-This edition’s ExpressLRS board support is ported from [f3sty/MeshCore](https://github.com/f3sty/MeshCore). Credits to f3sty and that project’s contributors.
-
-1. Power the module.
-2. Hold the user button for 5 seconds if the updater AP is not already up.
-3. Join **ExpressLRS RX** (password `expresslrs`) and open http://10.0.0.1/
-4. On the **Update** tab, select `firmware.bin` and click Update.
-5. ExpressLRS warns about a target mismatch and often reports that OTA flash failed. That is expected. The board then reboots as MeshCore.
-6. Join the open network **EastMesh-Obs-XXXX** (**EastMesh-Room-XXXX** on room server builds; no Wi-Fi password) and open https://192.168.4.1/. Accept the certificate warning and log in with admin password `password`.
-
-`XXXX` is the first four hex digits of the node's public key. Set Wi-Fi and MQTT from the panel CLI.
-
-## Install uv
-
-This repo uses `uv` for Python tooling and runs PlatformIO through `uv run`.
-
-Official install docs:
-
-- <https://docs.astral.sh/uv/getting-started/installation/>
-
-Common install methods:
-
-macOS and Linux:
+The page's source is plain HTML in [`src/helpers/web/companion/`](./src/helpers/web/companion). After editing it, regenerate the header the firmware embeds:
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
+python3 eastmesh-tools/build-companion-panel.py
 ```
 
-Homebrew:
+To try the page without a device, run `python3 eastmesh-tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). It answers the same requests as the firmware, with made-up contacts and traffic.
 
-```bash
-brew install uv
-```
+The firmware side is in:
 
-Windows PowerShell:
+- [`examples/companion_radio/FarscapeWeb.cpp`](./examples/companion_radio/FarscapeWeb.cpp): Wi-Fi, the web server, message history, and handing web requests to the main loop
+- [`examples/companion_radio/MyMeshWeb.cpp`](./examples/companion_radio/MyMeshWeb.cpp): the `/api/farscape` JSON API
+- [`src/helpers/web/WebPanelServer.cpp`](./src/helpers/web/WebPanelServer.cpp): the HTTPS server, shared with the inherited repeater and room server panels
 
-```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
+## Also in this repository
 
-## Common Repo Usage
+This firmware started from [MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh), and that project's builds are still here and still compile:
 
-Install tooling:
+- `*_repeater_observer`: Wi-Fi repeaters that publish to MQTT, with a local web panel
+- `*_repeater_bridge_espnow` and `*_repeater_observer_espnow`: ESP-NOW bridges between nearby repeaters
+- `*_repeater_observer_mqtt_bridge` and `*_room_server_mqtt_bridge`: mesh bridges and synced room servers through an MQTT broker you run
 
-```bash
-uv sync
-```
+Their guides are in [`eastmesh-docs/`](./eastmesh-docs), kept as they were in MeshCore-EastMesh. Their release workflows are parked in [`.github/upstream-workflows/`](./.github/upstream-workflows) and don't run here, so for prebuilt copies of those builds use [MeshCore-EastMesh's releases](https://github.com/xJARiD/MeshCore-EastMesh/releases). Observer builds feed EastMesh's network telemetry and are meant for Eastern Australia repeaters only.
 
-List available build targets:
+Upstream MeshCore's own documentation is in [`docs/`](./docs).
 
-```bash
-bash eastmesh-build.sh list
-```
+## Security
 
-Build a single target:
+The web page has a password but is meant for your own network. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./eastmesh-docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
 
-```bash
-uv run pio run -e heltec_v4_repeater_observer
-```
+## Credits and license
 
-Build with release-style version metadata:
+Started as a copy of [xJARiD/MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh) at commit `6023dce74f72f309c5828ae3ea0314b21269fcaf` (4 December 2026), which is based on [MeshCore](https://github.com/meshcore-dev/MeshCore) by Scott Powell / Ripple Radios and the MeshCore contributors. This repository is maintained separately and is not a GitHub fork of either; their history stays in their repositories. ExpressLRS board support came to MeshCore-EastMesh from [f3sty/MeshCore](https://github.com/f3sty/MeshCore).
 
-```bash
-export FIRMWARE_VERSION=v1.15.0
-export EASTMESH_VERSION=v2026.5.1
-bash eastmesh-build.sh build-firmware heltec_v4_repeater_observer
-```
-
-Flash a target:
-
-```bash
-uv run pio run -e heltec_v4_repeater_observer -t upload --upload-port /dev/tty.usbmodemXXXX
-```
-
-Open a serial monitor:
-
-```bash
-uv run pio device monitor --port /dev/tty.usbmodemXXXX --baud 115200
-```
-
-Build docs locally:
-
-```bash
-uv run --group docs zensical serve
-uv run --group docs zensical build
-```
-
-## Key Files
-
-- [`eastmesh-build.sh`](./eastmesh-build.sh)
-  - EastMesh local/release build wrapper
-  - injects `FIRMWARE_VERSION`, `CLIENT_VERSION`, and EastMesh release metadata
-- [`build.sh`](./build.sh)
-  - upstream MeshCore build wrapper retained to reduce future merge conflicts
-- [`pyproject.toml`](./pyproject.toml)
-  - Python tooling and docs dependencies
-- [`platformio.ini`](./platformio.ini)
-  - root PlatformIO config and ESP32 helper scripts
-- [`variants/eastmesh/platformio.ini`](./variants/eastmesh/platformio.ini)
-  - shared EastMesh observer env definitions
-- [`examples/simple_repeater/MyMesh.cpp`](./examples/simple_repeater/MyMesh.cpp)
-  - repeater CLI wiring, MQTT command surface, and web allowlist integration
-- [`src/helpers/bridges/MQTTBridge.cpp`](./src/helpers/bridges/MQTTBridge.cpp)
-  - bidirectional MQTT mesh bridge (peer broker TCP, topic `meshcore/bridge/packets`)
-- [`src/helpers/mqtt/MQTTUplink.cpp`](./src/helpers/mqtt/MQTTUplink.cpp)
-  - MQTT uplink implementation, HTTPS web panel, WSS/JWT handling, and repeater WiFi control
-- [`RELEASE.md`](./RELEASE.md)
-  - tag formats and release workflow behavior
-- [`eastmesh-docs/`](./eastmesh-docs)
-  - EastMesh-focused docs published to GitHub Pages
-- [`docs/`](./docs)
-  - upstream MeshCore docs retained to reduce future merge conflicts
-
-## Key EastMesh Features
-
-### MQTT Repeater Additions
-
-- curated broker support for:
-  - `eastmesh-au`
-  - `meshmapper`
-  - `waev`
-  - `letsmesh-eu`
-  - `letsmesh-us`
-- WSS transport at `/mqtt`
-- JWT auth using the device identity
-- CLI controls for:
-  - WiFi credentials
-  - WiFi powersaving
-  - board battery reporting on supported targets
-  - MQTT endpoint enablement
-  - MQTT packet and raw publishing
-  - owner public key and email
-  - local web panel enablement
-
-### MQTT Mesh Bridge (Observer)
-
-The `observer-eastmesh-bridge-mqtt` release track (`*_repeater_observer_mqtt_bridge`) bridges **raw mesh packets** between repeaters through a **peer MQTT broker you run**, on the fixed `meshcore/bridge/packets` topic. This is separate from the MQTT uplink to EastMesh/MeshMapper. Every observer board has one; list them with `bash eastmesh-build.sh list | grep _repeater_observer_mqtt_bridge`.
-
-Room servers (`*_room_server_mqtt_bridge`) join the same bridge on the same broker and secret, and sync posts with each other.
-
-Build and flash example:
-
-```bash
-uv run pio run -e Xiao_S3_WIO_repeater_observer_mqtt_bridge
-uv run pio run -e Xiao_S3_WIO_repeater_observer_mqtt_bridge -t upload --upload-port COM10
-```
-
-After a **full flash erase**, flash the merged image at `0x0` instead of only `firmware.bin`:
-
-```bash
-uv run pio run -e Xiao_S3_WIO_repeater_observer_mqtt_bridge -t mergebin
-uv run pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32s3 --port COM10 write_flash 0x0 .pio/build/Xiao_S3_WIO_repeater_observer_mqtt_bridge/firmware-merged.bin
-```
-
-Packets use magic `0xC03E`, a Fletcher checksum, and XOR encryption with `bridge.secret`. Duplicate detection limits loops when several nodes see the same traffic.
-
-Broker setup (including a Mosquitto example), node configuration, gateway mode and troubleshooting are in the [Observer MQTT Bridge guide](./eastmesh-docs/observer-mqtt-bridge.md). Room servers are covered in the [Room Server guide](./eastmesh-docs/room-server.md).
-
-### Local Web Panel
-
-On supported `*_repeater_observer` ESP32 targets, the repeater can expose a local HTTPS config panel over WiFi.
-
-Features include:
-
-- password-gated access using the existing repeater admin password
-- allowlisted CLI execution
-- grouped quick actions
-- light and dark themes
-- optional disable via `set web off`
-
-Recommended use is initial setup and occasional troubleshooting. On observer deployments, disable the panel again when finished if you want maximum MQTT heap headroom.
-
-## Active GitHub Workflows
-
-- `.github/workflows/eastmesh-build-observer-firmwares.yml`
-- `.github/workflows/eastmesh-build-repeater-bridge-espnow-firmwares.yml`
-- `.github/workflows/eastmesh-build-observer-espnow-firmwares.yml`
-- `.github/workflows/eastmesh-build-observer-mqtt-bridge-firmwares.yml`
-- `.github/workflows/eastmesh-build-room-server-mqtt-bridge-firmwares.yml`
-- `.github/workflows/eastmesh-pr-build-check.yml`
-- `.github/workflows/eastmesh-push-build-check.yml`
-- `.github/workflows/eastmesh-github-pages.yml`
-
-The upstream MeshCore workflows are retained under their original filenames to reduce merge conflicts. They are not part of the EastMesh release flow and should stay disabled in GitHub Actions for this repository.
-
-The current release workflows intentionally focus only on:
-
-- `repeater-bridge-espnow`
-- `observer-eastmesh`
-- `observer-eastmesh-bridge-espnow`
-- `observer-eastmesh-bridge-mqtt`
-- `room-server-eastmesh-bridge-mqtt`
-
-## Release Tags
-
-Current release tags are:
-
-```bash
-git tag repeater-bridge-espnow-v1.15.0
-git tag observer-eastmesh-v2026.5.1
-git tag observer-eastmesh-bridge-espnow-v2026.5.1
-git tag observer-eastmesh-bridge-mqtt-v2026.7.0
-git tag room-server-eastmesh-bridge-mqtt-v2026.10.1
-```
-
-Repeater ESP-NOW bridge uses the upstream MeshCore version in the tag.
-
-Observer and room server tracks use:
-
-- `OFFICIAL_MESHCORE_VERSION` from GitHub Actions variables as `FIRMWARE_VERSION`
-- the EastMesh tag version as `EASTMESH_VERSION`
-
-See [RELEASE.md](./RELEASE.md) for the full release flow.
-
-## Documentation
-
-Published docs site:
-
-- <https://xjarid.github.io/MeshCore-EastMesh/>
-
-Current docs pages:
-
-- [Home](./eastmesh-docs/index.md)
-- [Download and Flash Releases](./eastmesh-docs/releases.md)
-- [Build Locally With uv](./eastmesh-docs/local-builds.md)
-- [Observer](./eastmesh-docs/observer.md)
-- [Observer MQTT Bridge](./eastmesh-docs/observer-mqtt-bridge.md)
-- [Room Server](./eastmesh-docs/room-server.md)
-- [CLI Reference](./eastmesh-docs/custom-cli.md)
-- [Web Panel](./eastmesh-docs/web-panel.md)
+MIT licensed. The license and copyright notices are in [license.txt](./license.txt).

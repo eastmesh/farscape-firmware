@@ -1,6 +1,6 @@
 # Repeater Web Panel
 
-This page is for end users running an EastMesh `*_repeater_observer` build with the local web panel enabled.
+This page is for end users running an EastMesh `*_repeater_observer` build with the local web panel enabled. For the companion's chat page, see [Farscape Web Companion](./companion-web.md).
 
 It covers how to reach the panel, what each section does, and what to expect when using it on desktop or mobile.
 

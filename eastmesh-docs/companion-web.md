@@ -11,6 +11,23 @@ Builds:
 
 Each browser also keeps its own copy of the last 1,500 messages it has seen, so history stays visible in that browser after the device restarts.
 
+![The chat page in dark mode: conversations on the left, a channel's messages and the composer on the right](./_assets/companion_web_chat_dark.png)
+
+*Screenshots on this page come from the page's test server, with made-up names and messages.*
+
+## Get the firmware
+
+There are no prebuilt releases yet. Build and flash it over USB with [uv](https://docs.astral.sh/uv/getting-started/installation/), from the repository folder:
+
+```bash
+uv sync
+uv run pio run -e heltec_v4_companion_radio_web -t upload
+```
+
+Use `Heltec_v3_companion_radio_web` for a Heltec V3, and add `--upload-port <port>` if more than one serial device is connected. The first build downloads the ESP32 toolchain, which takes a few minutes. See [Build Locally With uv](./local-builds.md#farscape-web-companion) for more.
+
+Once the device runs this firmware, install later builds from **Settings → Firmware** with `.pio/build/<build>/firmware.bin`.
+
 ## First setup
 
 1. Flash the build and power the radio.
@@ -32,6 +49,10 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 - **Contacts** lists everything the radio knows. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
 - **Settings** has the device name, adverts, Wi-Fi, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
 
+![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
+
+![Settings: device name, adverts, Wi-Fi and the setup network option](./_assets/companion_web_settings.png)
+
 Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
 
 The device's clock is set from network time while it's on your Wi-Fi. On the setup network, the page gives it your browser's time instead.
@@ -42,7 +63,7 @@ The MeshCore apps can still connect over Wi-Fi on port 5000, as with the `*_comp
 
 ## CLI
 
-These work from the CLI in a MeshCore app and from the serial rescue console:
+These work from the CLI in a MeshCore app and from the serial rescue console. They're also listed in the [CLI Reference](./custom-cli.md#farscape-web-companion-commands).
 
 | Command | What it does |
 | --- | --- |

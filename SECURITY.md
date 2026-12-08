@@ -2,13 +2,12 @@
 
 ## Supported Versions
 
-Security fixes are applied to the latest release only. We do not backport
-fixes to older versions.
+Farscape Firmware has no releases yet. Security fixes go to `main`; build
+from the latest `main` to get them.
 
-| Version | Supported |
-|---------|-----------|
-| 1.15+ | ✅ |
-| <1.15 | ❌ |
+Vulnerabilities in core MeshCore code are best reported to
+[MeshCore](https://github.com/meshcore-dev/MeshCore) as well, so the fix
+reaches every MeshCore firmware.
 
 ## Reporting a Vulnerability
 
@@ -47,6 +46,15 @@ In scope:
   radio packets
 - Authentication or encryption bypasses
 - Vulnerabilities in the packet routing or path handling logic
+- The web companion's HTTPS server and page: sign-in and session tokens,
+  `/api/farscape` and `/api/command`, firmware upload, and cross-site or
+  injection issues in the page (for example, message text that runs as script)
+
+Known limitations (reports welcome, but these are documented behaviour):
+- The setup access point is open, and the default web password is `password`
+  until changed
+- The HTTPS certificate is self-signed, so browsers warn on first visit
+- Changing the web password doesn't sign out browsers already signed in
 
 Out of scope:
 - Physical access attacks (e.g., JTAG, UART extraction of keys)

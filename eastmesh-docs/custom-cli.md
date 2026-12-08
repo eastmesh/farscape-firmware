@@ -4,11 +4,27 @@ This page lists the EastMesh-specific CLI commands, grouped by build. It doesn't
 
 For setup steps, explanations and troubleshooting, start with the guide for your build:
 
+- [Farscape Web Companion](./companion-web.md): `*_companion_radio_web`
 - [Observer](./observer.md): `*_repeater_observer` and `*_repeater_observer_espnow`
 - [Observer MQTT Bridge](./observer-mqtt-bridge.md): `*_repeater_observer_mqtt_bridge`
 - [Room Server](./room-server.md): `*_room_server_mqtt_bridge`
 
 Commands work from the serial console, a remote admin session, and the web panel CLI. No-argument `get` commands must be entered exactly as shown.
+
+## Farscape Web Companion Commands
+
+These commands are available on `*_companion_radio_web` builds, from the CLI in a MeshCore app, the serial rescue console, and the web page's settings. See the [Farscape Web Companion guide](./companion-web.md). They replace the `*_companion_radio_wifi` Wi-Fi commands, which needed a restart.
+
+- `set wifi.ssid <name>`: join this network. Reconnects straight away.
+- `set wifi.pwd <password>`: the network's password. Reconnects straight away.
+- `set wifi.clear`: forget the network. The setup network opens if it's allowed.
+- `get wifi.ssid`: the saved network name. `get wifi.pwd` doesn't show the password.
+- `get wifi.status`: connection state, address and signal. `get wifi.ip` gives the same.
+- `wifi.reconnect`: drop and rejoin the network.
+- `get setup.ap`: whether the setup network is up, its name, address and connected clients.
+- `set setup.ap on|off`: allow or stop the `Farscape-XXXX` setup network when Wi-Fi isn't working.
+- `get web.status`: web server state, its address, and whether a browser is signed in.
+- `set web.password <password>`: the web page password, 4 to 32 characters with no spaces. Browsers already signed in stay signed in.
 
 ## Observer Commands
 

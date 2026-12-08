@@ -1,6 +1,10 @@
-# Contributing to MeshCore
+# Contributing to Farscape Firmware
 
-Thanks for considering contributing to this project!  
+Thanks for considering contributing to this project!
+
+This repository is Farscape Firmware: a copy of MeshCore-EastMesh (itself built on MeshCore) with the Farscape web companion added. Changes to the web companion belong here. Bugs in core MeshCore behaviour or the inherited EastMesh builds are usually better reported to [MeshCore](https://github.com/meshcore-dev/MeshCore) or [MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh), so the fix reaches everyone. Pull requests here target `main`; see `AGENTS.md` for how the web companion code is laid out and tested.
+
+The guidance below is kept from MeshCore.
 
 ## How Can I Contribute?
 
@@ -33,7 +37,7 @@ the following:
 #### Larger changes / new features
 1. Open an issue first to discuss the idea
 2. Get a rough 👍 from maintainer(s)
-3. Fork the repo from 'dev' branch and create your branch (`fix/xxx`, `feature/yyy`, `docs/whatever`)
+3. Fork the repo from the `main` branch and create your branch (`fix/xxx`, `feature/yyy`, `docs/whatever`)
 4. Make your changes
 5. Update or add examples when appropriate
 6. Add/update comments in code

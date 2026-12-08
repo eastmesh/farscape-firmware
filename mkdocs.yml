@@ -1,16 +1,16 @@
-site_name: MeshCore EastMesh Docs
-site_url: https://xjarid.github.io/MeshCore-EastMesh/
-site_description: Documentation for the EastMesh layer on top of MeshCore, including WiFi, MQTT, and release workflows
+site_name: Farscape Firmware Docs
+site_url: https://eastmesh.github.io/farscape-firmware/
+site_description: MeshCore companion firmware with a built-in chat page, plus the repeater and room server builds inherited from MeshCore-EastMesh
 
-repo_name: xJARiD/MeshCore-EastMesh
-repo_url: https://github.com/xJARiD/MeshCore-EastMesh
+repo_name: eastmesh/farscape-firmware
+repo_url: https://github.com/eastmesh/farscape-firmware
 edit_uri: edit/main/eastmesh-docs/
 docs_dir: eastmesh-docs
 
 theme:
   name: material
-  logo: _assets/xjarid.svg
-  favicon: _assets/xjarid.svg
+  logo: _assets/farscape.png
+  favicon: _assets/farscape.png
   features:
     - content.action.edit
     - content.code.copy
@@ -37,6 +37,9 @@ extra_css:
 
 nav:
   - Home: index.md
+  - Farscape Web Companion: companion-web.md
+  - Local Builds: local-builds.md
+  - CLI Reference: custom-cli.md
   - Boards: boards.md
   - Releases: releases.md
   - Observer: observer.md
@@ -44,7 +47,4 @@ nav:
   - Room Server: room-server.md
   - Migration: migration.md
   - Web Panel: web-panel.md
-  - Farscape Web Companion: companion-web.md
   - Repeater API: api.md
-  - Local Builds: local-builds.md
-  - CLI Reference: custom-cli.md

@@ -4,7 +4,15 @@ This page is meant to help you choose a board, not just list every technical det
 
 ## Start Here
 
-If you are new to MeshCore hardware and just want a sensible starting point, this page covers the EastMesh repeater tracks. For Wi-Fi companion devices, use the official upstream MeshCore `*_companion_radio_wifi` firmware; EastMesh no longer publishes a companion Wi-Fi track.
+If you are new to MeshCore hardware and just want a sensible starting point:
+
+For the Farscape web companion:
+
+- `heltec_v4_companion_radio_web` is the board to start with: PSRAM and 16 MB of flash give it room for a 400-message history alongside Wi-Fi and HTTPS
+- `Heltec_v3_companion_radio_web` works too, with a 48-message history because it has no PSRAM
+- see the [Farscape Web Companion guide](./companion-web.md)
+
+The rest of this page covers the repeater builds inherited from MeshCore-EastMesh.
 
 For MQTT/web repeaters, think Wi-Fi, broker visibility, and enough headroom for the local web panel:
 

@@ -2,9 +2,7 @@
 
 This repo uses `uv` for Python tooling and runs PlatformIO through `uv run`.
 
-This page is for building from source. If you just want firmware to flash, start with [Download and Flash Releases](./releases.md) instead.
-
-Use this page when you are changing firmware, testing a target before release, or building a local artifact that is not available from GitHub Releases.
+This page is for building from source. The Farscape web companion has no prebuilt releases yet, so this is how you get it. For the inherited MeshCore-EastMesh builds, prebuilt copies are on [MeshCore-EastMesh's releases](./releases.md).
 
 ## Setup
 
@@ -13,6 +11,45 @@ From the repo root:
 ```bash
 uv sync
 ```
+
+## Farscape Web Companion
+
+Build and flash over USB:
+
+```bash
+uv run pio run -e heltec_v4_companion_radio_web -t upload
+uv run pio run -e Heltec_v3_companion_radio_web -t upload
+```
+
+Add `--upload-port <port>` when more than one serial device is connected. The first build downloads the ESP32 toolchain, which takes a few minutes.
+
+Build without flashing; the firmware for updating from the page is then `.pio/build/<build>/firmware.bin`:
+
+```bash
+uv run pio run -e heltec_v4_companion_radio_web
+```
+
+After a full flash erase, flash the merged image at `0x0` instead:
+
+```bash
+uv run pio run -e heltec_v4_companion_radio_web -t mergebin
+uv run pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32s3 --port <port> write_flash 0x0 .pio/build/heltec_v4_companion_radio_web/firmware-merged.bin
+```
+
+The web page's source is in `src/helpers/web/companion/`. After changing it, regenerate the header the firmware embeds, and commit both:
+
+```bash
+python3 eastmesh-tools/build-companion-panel.py
+python3 eastmesh-tools/build-companion-panel.py --check   # fails if the header is out of date
+```
+
+Try the page without a device, with made-up contacts and traffic, at `http://127.0.0.1:8080/` (password `password`):
+
+```bash
+python3 eastmesh-tools/companion-panel-mock.py
+```
+
+To add the web companion to another ESP32-S3 board, copy `heltec_v4_companion_radio_web` from `variants/heltec_v4/platformio.ini` into that board's `platformio.ini` and change `extends` and the board-specific flags. Boards without PSRAM keep a 48-message history; set `-D FARSCAPE_HISTORY_SIZE=<n>` to change it.
 
 ## Useful Commands
 

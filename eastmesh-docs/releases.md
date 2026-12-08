@@ -1,5 +1,9 @@
 # Download And Flash Releases
 
+!!! note "This page is about MeshCore-EastMesh's releases"
+
+    Farscape Firmware doesn't publish releases yet. Build the Farscape web companion from source with [Build Locally With uv](./local-builds.md#farscape-web-companion). The releases and flasher below are MeshCore-EastMesh's, for the repeater and room server builds this repository inherited from it.
+
 EastMesh release assets are published on:
 
 - <https://github.com/xJARiD/MeshCore-EastMesh/releases>
@@ -18,7 +22,7 @@ If this is your first time flashing EastMesh firmware, the easiest path is:
 6. Click `Flash Firmware`.
 7. After flashing, finish setup with `Open MeshCore Config Panel` or the `Serial Console`.
 
-If you are not sure which track you need, start with `observer-eastmesh` for a fixed repeater that should publish to MQTT. For Wi-Fi companion devices, use the official upstream MeshCore `*_companion_radio_wifi` firmware instead; EastMesh no longer publishes a companion Wi-Fi track.
+If you are not sure which track you need, start with `observer-eastmesh` for a fixed repeater that should publish to MQTT. For a companion you use from a browser, build the [Farscape web companion](./companion-web.md) instead.
 
 ## Pick Your Track
 

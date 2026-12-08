@@ -225,7 +225,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--quiet", action="store_true", help="no made-up traffic")
+    ap.add_argument("--seed", type=int, help="repeatable made-up data (for screenshots)")
     args = ap.parse_args()
+    if args.seed is not None:
+        random.seed(args.seed)
+        for c in CONTACTS:
+            c["heard"] = int(time.time()) - random.randint(60, 90000)
     with lock:
         for i in range(12):
             add(ch=0, name=random.choice(["Alice", "Bob 🚲", "Carol"]), text=random.choice(CHATTER),

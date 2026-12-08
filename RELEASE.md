@@ -1,5 +1,8 @@
 # Releasing Firmware
 
+!!! note "Farscape Firmware has no releases yet"
+    This page describes the release process inherited from MeshCore-EastMesh. Its workflows are parked in `.github/upstream-workflows/` and don't run here, so pushing these tags does nothing. To get the Farscape web companion, build it yourself: see `eastmesh-docs/local-builds.md`.
+
 GitHub Actions is set up to automatically build and draft firmware releases.
 
 ## Required GitHub Variable
