@@ -108,7 +108,7 @@ bash eastmesh-build.sh list
 - `examples/companion_radio/MyMeshWeb.cpp`: `/api/farscape` JSON API
 - `examples/companion_radio/MyMesh.cpp`, `main.cpp`: `FARSCAPE_WEB` hooks (history, ACKs, CLI, deferred TCP/mDNS start)
 - `src/helpers/web/companion/`: page source; `src/helpers/web/CompanionPanelHtml.h` is generated from it
-- `src/helpers/web/WebPanelServer.cpp`: HTTPS server shared with the inherited panels
+- `src/helpers/web/WebPanelServer.cpp`: web server shared with the inherited panels (plain HTTP in companion builds, HTTPS for the others)
 - `variants/heltec_v4/platformio.ini`, `variants/heltec_v3/platformio.ini`: `*_companion_radio_web` builds
 - `eastmesh-tools/`: page generator, mock device, heap check script
 - `eastmesh-docs/*.md`: docs site (`mkdocs.yml`)

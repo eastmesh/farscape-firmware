@@ -8,7 +8,7 @@ If you are new to MeshCore hardware and just want a sensible starting point:
 
 For the Farscape web companion:
 
-- `heltec_v4_companion_radio_web` is the board to start with: PSRAM and 16 MB of flash give it room for a 400-message history alongside Wi-Fi and HTTPS
+- `heltec_v4_companion_radio_web` is the board to start with: PSRAM and 16 MB of flash give it room for a 2,000-message history alongside Wi-Fi
 - `Heltec_v3_companion_radio_web` works too, with a 48-message history because it has no PSRAM
 - see the [Farscape Web Companion guide](./companion-web.md)
 

@@ -6,11 +6,11 @@ MeshCore companion firmware with a chat page built in, for the [Farscape](https:
 
 ## What it does
 
-- **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `https://192.168.4.1/`, and enter your Wi-Fi details.
+- **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `http://192.168.4.1/`, and enter your Wi-Fi details.
 - **Chat in the browser.** Channels and direct messages with unread counts and sender colours. Long messages are split between words and sent five seconds apart. Tap a message to reply, copy it or send it again.
 - **Timeline.** Every conversation as a row against a time ruler, as in Farscape: drag or scroll to move through time, set the span from 1 minute to 24 hours, tap a row to write to it. Farscape's playback, colours, groups and row controls are left out.
 - **Contacts, channels and settings.** Search the radio's contacts, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
-- **Shared history.** The device keeps recent messages (400 on boards with PSRAM, 48 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
+- **Shared history.** The device keeps recent messages (2,000 on boards with PSRAM, 160 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
 - **MeshCore apps still work.** They connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware.
 
 The full guide is [Farscape Web Companion](./eastmesh-docs/companion-web.md).
@@ -48,8 +48,8 @@ The page follows the system's light or dark setting.
 
 | Board | Build | Message history on the device |
 | --- | --- | --- |
-| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
-| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 2,000 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 160 messages (no PSRAM) |
 
 Heltec V4 is the better choice: it has PSRAM and 16 MB of flash. Other ESP32-S3 boards can be added by copying one of these builds into the board's `platformio.ini`.
 
@@ -85,7 +85,7 @@ The firmware side is in:
 
 - [`examples/companion_radio/FarscapeWeb.cpp`](./examples/companion_radio/FarscapeWeb.cpp): Wi-Fi, the web server, message history, and handing web requests to the main loop
 - [`examples/companion_radio/MyMeshWeb.cpp`](./examples/companion_radio/MyMeshWeb.cpp): the `/api/farscape` JSON API
-- [`src/helpers/web/WebPanelServer.cpp`](./src/helpers/web/WebPanelServer.cpp): the HTTPS server, shared with the inherited repeater and room server panels
+- [`src/helpers/web/WebPanelServer.cpp`](./src/helpers/web/WebPanelServer.cpp): the web server (plain HTTP for the companion), shared with the inherited repeater and room server panels
 
 ## Also in this repository
 
@@ -101,7 +101,7 @@ Upstream MeshCore's own documentation is in [`docs/`](./docs).
 
 ## Security
 
-The web page has a password but is meant for your own network. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./eastmesh-docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
+The web page has a password but is meant for your own network. It uses plain HTTP (dropping HTTPS freed the memory for a larger message history), so anyone on that network can see the password and messages as they cross it, and Wi-Fi details typed on the open setup network can be overheard. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./eastmesh-docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
 
 ## Credits and license
 

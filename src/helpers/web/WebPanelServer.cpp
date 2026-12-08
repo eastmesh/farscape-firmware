@@ -15,6 +15,9 @@
 #include "../mqtt/generated/WebPanelCert.h"
 
 #if defined(FARSCAPE_COMPANION)
+  // The Farscape companion serves plain HTTP on port 80: no TLS session (about 40 KB of
+  // internal RAM each) and no redirect listener, which leaves that RAM for message history.
+  #define WEB_PANEL_PLAIN_HTTP 1
   #include "CompanionPanelHtml.h"
   #define WEB_PANEL_LOGIN_HTML kCompanionPanelLoginHtml
   #define WEB_PANEL_APP_HTML kCompanionPanelAppHtml
@@ -71,12 +74,22 @@ void freeScratchBuffer(void* ptr) {
 // A single mbedTLS session needs ~40KB of internal RAM in one piece; starting the
 // server when that cannot be satisfied just leaves a listener that resets every
 // handshake. Mirrors the dual-broker gate in MQTTUplink.
+#if defined(WEB_PANEL_PLAIN_HTTP)
+// Plain HTTP needs only socket buffers and the response buffers.
+constexpr size_t kWebMinFreeHeap = 20U * 1024U;
+constexpr size_t kWebMinLargestHeap = 10U * 1024U;
+#else
 constexpr size_t kWebMinFreeHeap = 56U * 1024U;
 constexpr size_t kWebMinLargestHeap = 32U * 1024U;
+#endif
 // Below this largest-block size a TLS handshake can no longer be satisfied; the
 // listener is alive but every connect resets. Tear it down and re-create it so
 // its pools are returned and coalesced.
+#if defined(WEB_PANEL_PLAIN_HTTP)
+constexpr size_t kWebHealLargestHeap = 6U * 1024U;
+#else
 constexpr size_t kWebHealLargestHeap = 24U * 1024U;
+#endif
 
 // Mark a one-shot response so the socket is released as soon as it is sent.
 // Page loads open several parallel connections; with a 2-socket pool and LRU
@@ -3390,22 +3403,34 @@ bool WebPanelServer::start() {
 
   noteActivity();
 
-  httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
-  config.httpd.max_open_sockets = 2;
-#if defined(FARSCAPE_COMPANION)
-  config.httpd.max_uri_handlers = 11;
+#if defined(WEB_PANEL_PLAIN_HTTP)
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  httpd_config_t& http = config;
+  http.server_port = 80;
+  // Plain sockets are cheap, so a few browsers can stay connected at once.
+  http.max_open_sockets = 4;
 #else
-  config.httpd.max_uri_handlers = 9;
+  httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
+  httpd_config_t& http = config.httpd;
+  http.max_open_sockets = 2;
 #endif
-  config.httpd.max_resp_headers = 4;
-  config.httpd.backlog_conn = 2;
-  config.httpd.recv_wait_timeout = 15;
-  config.httpd.send_wait_timeout = 15;
+#if defined(FARSCAPE_COMPANION)
+  http.max_uri_handlers = 11;
+#else
+  http.max_uri_handlers = 9;
+#endif
+  http.max_resp_headers = 4;
+  http.backlog_conn = 2;
+  http.recv_wait_timeout = 15;
+  http.send_wait_timeout = 15;
   // Evict the least-recently-used connection when the pool is full. Without this,
   // clients that vanish without closing (lid shut, out of range) permanently occupy
   // the 2 sockets and every later connect is reset (Firefox PR_CONNECT_RESET_ERROR).
-  config.httpd.lru_purge_enable = true;
-  config.httpd.stack_size = kWebServerStackSize;
+  http.lru_purge_enable = true;
+  http.stack_size = kWebServerStackSize;
+#if defined(WEB_PANEL_PLAIN_HTTP)
+  esp_err_t rc = httpd_start(&_server, &config);
+#else
 #if defined(ESP_IDF_VERSION_MAJOR) && ESP_IDF_VERSION_MAJOR >= 5
   config.servercert = reinterpret_cast<const uint8_t*>(mqtt_web_panel_cert::kServerCertPem);
   config.servercert_len = sizeof(mqtt_web_panel_cert::kServerCertPem);
@@ -3418,6 +3443,7 @@ bool WebPanelServer::start() {
   config.prvtkey_len = sizeof(mqtt_web_panel_cert::kServerKeyPem);
 
   esp_err_t rc = httpd_ssl_start(&_server, &config);
+#endif
   if (rc != ESP_OK) {
     _server = nullptr;
     WEB_PANEL_LOG("server start failed rc=0x%x", static_cast<unsigned>(rc));
@@ -3449,6 +3475,7 @@ bool WebPanelServer::start() {
   httpd_register_uri_handler(_server, &farscape_post_uri);
 #endif
 
+#if !defined(WEB_PANEL_PLAIN_HTTP)
   httpd_config_t redirect_config = HTTPD_DEFAULT_CONFIG();
   redirect_config.server_port = 80;
   // HTTPS already uses the default control port from HTTPD_SSL_CONFIG_DEFAULT().
@@ -3472,8 +3499,13 @@ bool WebPanelServer::start() {
     _redirect_server = nullptr;
     WEB_PANEL_LOG("redirect server start failed rc=0x%x", static_cast<unsigned>(rc));
   }
+#endif
 
+#if defined(WEB_PANEL_PLAIN_HTTP)
+  WEB_PANEL_LOG("server started t=%lu on http://%s/", static_cast<unsigned long>(millis()), WiFi.localIP().toString().c_str());
+#else
   WEB_PANEL_LOG("server started t=%lu on https://%s/", static_cast<unsigned long>(millis()), WiFi.localIP().toString().c_str());
+#endif
   return true;
 }
 
@@ -3483,7 +3515,11 @@ void WebPanelServer::stop(bool clear_session) {
     httpd_handle_t server = _server;
     _server = nullptr;
     WEB_PANEL_LOG("server stopped");
+#if defined(WEB_PANEL_PLAIN_HTTP)
+    httpd_stop(server);
+#else
     httpd_ssl_stop(server);
+#endif
   }
   if (clear_session) {
     _token[0] = 0;

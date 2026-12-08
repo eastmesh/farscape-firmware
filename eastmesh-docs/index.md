@@ -14,8 +14,8 @@ Web companion builds:
 
 | Board | Build | Message history on the device |
 | --- | --- | --- |
-| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
-| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 2,000 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 160 messages (no PSRAM) |
 
 There are no prebuilt releases yet: build the firmware from source and flash it over USB. Later updates can be installed from the page.
 

@@ -6,8 +6,8 @@ Builds:
 
 | Board | Build | Message history on the device |
 | --- | --- | --- |
-| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
-| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 2,000 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 160 messages (no PSRAM) |
 
 Each browser also keeps its own copy of the last 1,500 messages it has seen, so history stays visible in that browser after the device restarts.
 
@@ -32,10 +32,10 @@ Once the device runs this firmware, install later builds from **Settings → Fir
 
 1. Flash the build and power the radio.
 2. With no Wi-Fi saved, it opens an open network called **Farscape-XXXX** (`XXXX` is the start of its public key). Join it.
-3. Open `https://192.168.4.1/`. Accept the certificate warning: the device uses a self-signed certificate.
+3. Open `http://192.168.4.1/`.
 4. Sign in with the password **password**.
 5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The device moves to your network and the setup network closes.
-6. Find the device's new address from your router, or open `https://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
+6. Find the device's new address from your router, or open `http://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
 7. Change the web password in **Settings → Web password**. The page reminds you until you do.
 
 If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
@@ -82,8 +82,10 @@ Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
 
 ## Security
 
+- The page uses plain HTTP, not HTTPS. Your Wi-Fi's own encryption (WPA2 or WPA3) protects it from outsiders, but anyone already on the same network can see the web password, the session and messages as they cross it. Use it on a home network you trust, never on public Wi-Fi.
 - Anyone on the same network who knows the password can read and send messages and change settings. Change the default password, and don't expose the device to the internet.
-- The setup network has no Wi-Fi password while it's open. It only opens while Wi-Fi isn't working.
+- The setup network has no Wi-Fi password, so the Wi-Fi password you enter there can be read by anyone nearby who is watching. It only opens while Wi-Fi isn't working; set Wi-Fi up somewhere private, and change your Wi-Fi password if you think someone was listening.
+- The device dropped HTTPS so the memory a TLS session needs can hold message history instead (see the boards table above).
 - Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Changing the password doesn't sign out browsers that are already signed in.
 
 ## Working on the page

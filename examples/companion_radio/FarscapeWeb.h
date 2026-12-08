@@ -20,9 +20,9 @@
 
 #ifndef FARSCAPE_HISTORY_SIZE
   #if defined(BOARD_HAS_PSRAM)
-    #define FARSCAPE_HISTORY_SIZE 400
+    #define FARSCAPE_HISTORY_SIZE 2000   // about 500 KB of PSRAM
   #else
-    #define FARSCAPE_HISTORY_SIZE 48
+    #define FARSCAPE_HISTORY_SIZE 160    // about 40 KB of internal RAM: what TLS used to need
   #endif
 #endif
 

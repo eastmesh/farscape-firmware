@@ -46,14 +46,15 @@ In scope:
   radio packets
 - Authentication or encryption bypasses
 - Vulnerabilities in the packet routing or path handling logic
-- The web companion's HTTPS server and page: sign-in and session tokens,
+- The web companion's HTTP server and page: sign-in and session tokens,
   `/api/farscape` and `/api/command`, firmware upload, and cross-site or
   injection issues in the page (for example, message text that runs as script)
 
 Known limitations (reports welcome, but these are documented behaviour):
-- The setup access point is open, and the default web password is `password`
-  until changed
-- The HTTPS certificate is self-signed, so browsers warn on first visit
+- The web companion serves plain HTTP: the web password, session token and
+  messages are readable by anyone on the same network
+- The setup access point is open, so Wi-Fi details entered there can be
+  overheard, and the default web password is `password` until changed
 - Changing the web password doesn't sign out browsers already signed in
 
 Out of scope:

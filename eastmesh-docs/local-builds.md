@@ -49,7 +49,7 @@ Try the page without a device, with made-up contacts and traffic, at `http://127
 python3 eastmesh-tools/companion-panel-mock.py
 ```
 
-To add the web companion to another ESP32-S3 board, copy `heltec_v4_companion_radio_web` from `variants/heltec_v4/platformio.ini` into that board's `platformio.ini` and change `extends` and the board-specific flags. Boards without PSRAM keep a 48-message history; set `-D FARSCAPE_HISTORY_SIZE=<n>` to change it.
+To add the web companion to another ESP32-S3 board, copy `heltec_v4_companion_radio_web` from `variants/heltec_v4/platformio.ini` into that board's `platformio.ini` and change `extends` and the board-specific flags. Boards with PSRAM keep 2,000 messages and boards without keep 160; set `-D FARSCAPE_HISTORY_SIZE=<n>` to change it.
 
 ## Useful Commands
 
