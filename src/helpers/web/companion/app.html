@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Farscape</title>
+<link rel="icon" type="image/png" href="/favicon.ico">
+<style>
+:root{--ink:#ebeff2;--muted:#b8c4cd;--surface:#202326;--input:#262e33;--button:#293238;--border:#52616b;--body:#13171a;--lane:#14181a;--bubble:#1f2529;--out:#28413d;--active:#294c70;--accent:#7cdbc2;--accent-ink:#0d1f1a;--bad:#ff8a80;--warn:#ffcc80;--ok:#7cdbc2}
+@media (prefers-color-scheme:light){:root{--ink:#1c2328;--muted:#4f5d66;--surface:#ffffff;--input:#f2f5f7;--button:#e6ecef;--border:#b9c4cc;--body:#e9eef1;--lane:#f5f8f9;--bubble:#ffffff;--out:#d6efe8;--active:#cfe1f3;--accent:#1f7a66;--accent-ink:#ffffff;--bad:#b3261e;--warn:#8a5a00;--ok:#1f7a66}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--body);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--button);border:1px solid var(--border);border-radius:9px;min-height:36px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button[disabled]{opacity:.55;cursor:default}
+input,textarea,select{background:var(--input);border:1px solid var(--border);border-radius:9px;padding:8px 10px;min-height:36px}
+input:focus,textarea:focus,select:focus,button:focus{outline:2px solid var(--accent);outline-offset:1px}
+.app{display:flex;flex-direction:column;height:100%;height:var(--vh,100%)}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--surface);border-bottom:1px solid var(--border)}
+.wordmark{font:600 21px/1 Georgia,"Times New Roman",serif;letter-spacing:.02em}
+.node{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pill{font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.spacer{flex:1}
+nav{display:flex;gap:6px}
+nav button[aria-pressed=true]{background:var(--active)}
+.main{flex:1;display:flex;min-height:0}
+.side{width:300px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--surface);min-height:0}
+.side .tools{display:flex;gap:6px;padding:8px}
+.side .tools input{flex:1;min-width:0}
+.list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.conv{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;padding:10px 12px;min-height:56px}
+.conv[aria-current=true]{background:var(--active)}
+.conv .badge{flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#0d1215}
+.conv .info{flex:1;min-width:0}
+.conv .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .preview{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .count{flex:none;background:var(--accent);color:var(--accent-ink);border-radius:99px;font-size:12px;font-weight:700;padding:1px 7px}
+.section{padding:10px 12px 4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--lane)}
+.pane-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface);min-height:52px}
+.pane-head h2{margin:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane-head .sub{color:var(--muted);font-size:12px}
+.back{display:none}
+.msgs{flex:1;overflow-y:auto;padding:10px 12px;-webkit-overflow-scrolling:touch}
+.day{text-align:center;color:var(--muted);font-size:12px;margin:12px 0 6px}
+.msg{max-width:80%;margin:4px 0;padding:6px 10px;border-radius:12px;background:var(--bubble);border:1px solid var(--border);border-left:4px solid var(--sender,var(--border));word-wrap:break-word;overflow-wrap:anywhere;cursor:pointer}
+.msg.out{margin-left:auto;background:var(--out);border-left-width:1px}
+.msg .who{font-size:12px;font-weight:700;color:var(--sender,var(--muted))}
+.msg .text{white-space:pre-wrap}
+.msg .meta{font-size:11px;color:var(--muted);text-align:right;margin-top:2px}
+.msg .meta .bad{color:var(--bad)}.msg .meta .warn{color:var(--warn)}
+.msg .mention{font-weight:700}
+.msg .actions{display:none;gap:6px;margin-top:6px}
+.msg.open .actions{display:flex}
+.msg .actions button{min-height:30px;padding:2px 10px;font-size:13px}
+.empty{color:var(--muted);text-align:center;margin:40px 16px}
+.composer{display:flex;gap:8px;align-items:flex-end;padding:8px 12px;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--border);background:var(--surface)}
+.composer textarea{flex:1;resize:none;min-height:40px;max-height:160px;border-width:2px;border-color:var(--ok)}
+.composer textarea.near{border-color:var(--bad)}
+.composer .count{font-size:12px;color:var(--muted);min-width:44px;text-align:right;padding-bottom:10px}
+.composer .count.near{color:var(--bad)}
+.sending{font-size:12px;color:var(--muted);padding:0 12px 6px;background:var(--surface)}
+.page{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
+.page section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 auto 14px;max-width:640px}
+.page h3{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.row label{min-width:120px;color:var(--muted);font-size:14px}
+.row label.check{min-width:0;display:flex;gap:8px;align-items:center;color:var(--ink)}
+.row label.check input{flex:none;min-height:0;min-width:0;width:18px;height:18px}
+.row input{flex:1;min-width:160px}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.out-line{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;margin-top:8px;min-height:18px}
+.warnbar{background:#ffcc80;color:#1c1400;padding:6px 12px;font-size:14px;display:none}
+.warnbar a{color:inherit;font-weight:700}
+.contact{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.contact .info{flex:1;min-width:0}
+.contact .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contact .preview{color:var(--muted);font-size:13px}
+.hidden{display:none!important}
+@media (max-width:720px){
+  .side{width:100%;border-right:0}
+  .main.in-conv .side{display:none}
+  .main:not(.in-conv) .pane.chat{display:none}
+  .back{display:inline-block}
+  nav button .label{display:none}
+  .node{display:none}
+  .msg{max-width:90%}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <span class="wordmark">Farscape</span>
+    <span class="node" id="node"></span>
+    <span class="pill" id="netpill">Connecting…</span>
+    <span class="spacer"></span>
+    <nav>
+      <button id="tabChats" aria-pressed="true" title="Chats">💬<span class="label"> Chats</span></button>
+      <button id="tabContacts" aria-pressed="false" title="Contacts">👥<span class="label"> Contacts</span></button>
+      <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span></button>
+    </nav>
+  </header>
+  <div class="warnbar" id="pwbar">This device still uses the default password. <a href="#" id="pwlink">Change it in Settings</a>.</div>
+
+  <div class="main" id="chats">
+    <aside class="side">
+      <div class="tools">
+        <input id="convSearch" type="search" placeholder="Search conversations" aria-label="Search conversations">
+        <button id="addChannelBtn" title="Add a channel">＋</button>
+      </div>
+      <div class="list" id="convList"></div>
+    </aside>
+    <section class="pane chat">
+      <div class="pane-head">
+        <button class="back" id="backBtn" aria-label="Back to conversations">←</button>
+        <div style="min-width:0;flex:1">
+          <h2 id="convTitle">Choose a conversation</h2>
+          <div class="sub" id="convSub"></div>
+        </div>
+        <button id="convMenuBtn" class="hidden" title="Remove this channel">Remove</button>
+      </div>
+      <div class="msgs" id="msgs"><div class="empty">Pick a channel or contact to start.</div></div>
+      <div class="sending hidden" id="sending"></div>
+      <form class="composer hidden" id="composer">
+        <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+        <span class="count" id="count"></span>
+        <button class="primary" id="sendBtn" type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="main hidden" id="contacts">
+    <section class="pane">
+      <div class="pane-head">
+        <input id="contactSearch" type="search" placeholder="Search contacts" aria-label="Search contacts" style="flex:1;min-width:0">
+        <select id="contactType" aria-label="Contact type">
+          <option value="">All</option><option value="1">Companions</option><option value="3">Rooms</option>
+          <option value="2">Repeaters</option><option value="4">Sensors</option>
+        </select>
+      </div>
+      <div class="list" id="contactList"></div>
+    </section>
+  </div>
+
+  <div class="main hidden" id="settings">
+    <div class="page">
+      <section>
+        <h3>Device</h3>
+        <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button id="saveName">Save</button></div>
+        <div class="note" id="radioInfo"></div>
+        <div class="row" style="margin-top:10px"><button id="advertZero">Send advert (nearby)</button><button id="advertFlood">Send advert (flood)</button></div>
+        <div class="out-line" id="deviceOut"></div>
+      </section>
+      <section>
+        <h3>Wi-Fi</h3>
+        <div class="note" id="wifiInfo"></div>
+        <div class="row" style="margin-top:10px"><label for="wifiSsid">Network name</label><input id="wifiSsid" maxlength="32" autocomplete="off"></div>
+        <div class="row"><label for="wifiPwd">Password</label><input id="wifiPwd" type="password" maxlength="63" autocomplete="new-password"></div>
+        <div class="row"><button class="primary" id="saveWifi">Save and connect</button><button id="forgetWifi">Forget network</button></div>
+        <div class="row"><label class="check"><input type="checkbox" id="setupAp"> Open a setup network when Wi-Fi can't connect</label></div>
+        <p class="note">After you change Wi-Fi the device moves to the new network. Find it again from your router, or at the setup network's address if it can't connect.</p>
+        <div class="out-line" id="wifiOut"></div>
+      </section>
+      <section>
+        <h3>Web password</h3>
+        <div class="row"><label for="newPwd">New password</label><input id="newPwd" type="password" minlength="4" maxlength="32" autocomplete="new-password"></div>
+        <div class="row"><button id="savePwd">Change password</button></div>
+        <div class="out-line" id="pwdOut"></div>
+      </section>
+      <section>
+        <h3>Firmware</h3>
+        <p class="note" id="fwInfo"></p>
+        <div class="row" style="margin-top:8px"><input type="file" id="fwFile" accept=".bin"><button id="fwUpload">Install</button></div>
+        <p class="note">Use the <b>firmware.bin</b> for this board (not the merged file). The device restarts when it's done.</p>
+        <div class="out-line" id="fwOut"></div>
+      </section>
+      <section>
+        <h3>Restart</h3>
+        <div class="row"><button id="reboot">Restart device</button><button id="signOut">Sign out</button></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var TOKEN_KEY = "farscape-token";
+  var STORE_KEY = "farscape-history";
+  var STORE_MAX = 1500;
+  var token = null;
+  try { token = sessionStorage.getItem(TOKEN_KEY); } catch (e) {}
+  if (!token) { location.replace("/"); return; }
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  var enc = new TextEncoder();
+  function bytes(s) { return enc.encode(s).length; }
+
+  // ---------- local storage (per browser: survives device restarts)
+  var store = { n: 0, boot: 0, cursor: 0, msgs: [], lastSeen: {}, drafts: {} };
+  try { var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); if (saved && saved.msgs) store = Object.assign(store, saved); } catch (e) {}
+  var saveTimer = 0;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (store.msgs.length > STORE_MAX) store.msgs = store.msgs.slice(store.msgs.length - STORE_MAX);
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {}
+    }, 400);
+  }
+  var byId = {};
+  store.msgs.forEach(function (m) { byId[m.id] = m; });
+
+  // ---------- device API
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "X-Auth-Token": token }, opts.headers || {});
+    opts.cache = "no-store";
+    return fetch(path, opts).then(function (res) {
+      if (res.status === 401) { signOut(); throw new Error("Signed out"); }
+      return res;
+    });
+  }
+  function apiJson(op, params, body) {
+    var q = "/api/farscape?op=" + encodeURIComponent(op);
+    if (params) Object.keys(params).forEach(function (k) { q += "&" + k + "=" + encodeURIComponent(params[k]); });
+    var opts = body === undefined ? {} : { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=utf-8" } };
+    return api(q, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.error || ("Error " + res.status));
+        return data;
+      });
+    });
+  }
+  function cli(command) {
+    return api("/api/command", { method: "POST", body: command }).then(function (res) {
+      return res.text().then(function (t) { if (!res.ok) throw new Error(t || ("Error " + res.status)); return t; });
+    });
+  }
+  function signOut() {
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    location.replace("/");
+  }
+
+  // ---------- state
+  var state = null;          // last /state reply
+  var contacts = {};         // key hex -> contact
+  var contactList = [];
+  var current = null;        // conversation key: "c:<slot>" or "d:<key hex>"
+  var online = true;
+
+  function convKey(m) { return m.ch != null ? "c:" + m.ch : "d:" + m.peer; }
+  function channelName(slot) {
+    if (state) for (var i = 0; i < state.channels.length; i++) if (state.channels[i].i === slot) return state.channels[i].name;
+    return "Channel " + slot;
+  }
+  function convTitle(key) {
+    if (key.charAt(0) === "c") return channelName(+key.slice(2));
+    var c = contacts[key.slice(2)];
+    if (c) return c.name;
+    for (var i = store.msgs.length - 1; i >= 0; i--) {
+      var m = store.msgs[i];
+      if (m.peer === key.slice(2) && !m.out && m.name) return m.name;
+    }
+    return key.slice(2, 10);
+  }
+  function kindLabel(key) {
+    if (key.charAt(0) === "c") return "Channel";
+    var c = contacts[key.slice(2)];
+    return c && c.type === 3 ? "Room" : "Direct message";
+  }
+  function senderColour(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return "hsl(" + (h % 360) + ",65%,62%)";
+  }
+  function limitFor(key) {
+    if (!state) return 140;
+    return key.charAt(0) === "c" ? state.limits.channel : state.limits.direct;
+  }
+
+  // ---------- network status
+  function setPill() {
+    var p = $("netpill");
+    if (!online) { p.className = "pill bad"; p.textContent = "Device unreachable"; return; }
+    if (!state) { p.className = "pill"; p.textContent = "Connecting…"; return; }
+    if (state.wifi.connected) { p.className = "pill ok"; p.textContent = "Wi-Fi " + state.wifi.ssid; }
+    else if (state.wifi.setupNetwork) { p.className = "pill warn"; p.textContent = "Setup network"; }
+    else { p.className = "pill warn"; p.textContent = "No Wi-Fi"; }
+  }
+
+  function loadState() {
+    return apiJson("state").then(function (s) {
+      online = true;
+      state = s;
+      $("node").textContent = s.name;
+      $("pwbar").style.display = s.defaultPassword ? "block" : "none";
+      setPill();
+      // Without network time, give the device this browser's clock.
+      var now = Math.floor(Date.now() / 1000);
+      if (!s.wifi.connected && Math.abs(s.time - now) > 120) apiJson("clock", { t: now }, "").catch(function () {});
+      renderSettings();
+      renderConversations();
+      if (current) renderHead();
+    }).catch(function () { online = false; setPill(); });
+  }
+
+  function loadContacts() {
+    var all = [];
+    function page(offset) {
+      return apiJson("contacts", { offset: offset }).then(function (r) {
+        all = all.concat(r.items);
+        if (r.next != null && r.next > offset) return page(r.next);
+      });
+    }
+    return page(0).then(function () {
+      contactList = all;
+      contacts = {};
+      all.forEach(function (c) { contacts[c.key] = c; });
+      renderConversations();
+      renderContacts();
+      if (current) renderHead();
+    }).catch(function () {});
+  }
+
+  // ---------- messages
+  var polling = false;
+  function poll() {
+    if (polling) return Promise.resolve();
+    polling = true;
+    var since = store.cursor;
+    return apiJson("messages", { since: since }).then(function (r) {
+      online = true;
+      if (r.boot !== store.boot) {
+        // the device restarted (its history starts again): keep what this browser saw
+        store.boot = r.boot;
+        store.cursor = 0;
+        if (since !== 0) { polling = false; return poll(); }
+      }
+      var changed = false;
+      r.items.forEach(function (it) {
+        var id = r.boot + ":" + it.seq;
+        var m = byId[id];
+        if (m) {
+          if (m.st !== it.st) { m.st = it.st; changed = true; }
+          return;
+        }
+        m = { id: id, n: ++store.n, ts: it.ts, out: it.out, st: it.st, name: it.name, text: it.text, at: Date.now() };
+        if (it.ch != null) m.ch = it.ch; else m.peer = it.peer;
+        store.msgs.push(m);
+        byId[id] = m;
+        changed = true;
+      });
+      store.cursor = r.cursor;
+      if (changed) { persist(); renderConversations(); if (current) renderMessages(); }
+      setPill();
+      polling = false;
+      if (r.more) return poll();
+    }).catch(function () { polling = false; online = false; setPill(); });
+  }
+
+  // ---------- conversation list
+  function conversations() {
+    var map = {};
+    function ensure(key) { return map[key] || (map[key] = { key: key, last: null, unread: 0 }); }
+    if (state) state.channels.forEach(function (c) { ensure("c:" + c.i); });
+    store.msgs.forEach(function (m) {
+      var k = convKey(m);
+      if (m.ch != null && state && !state.channels.some(function (c) { return c.i === m.ch; })) return;
+      var c = ensure(k);
+      c.last = m;
+      if (!m.out && m.n > (store.lastSeen[k] || 0) && k !== current) c.unread++;
+    });
+    if (current && !map[current]) ensure(current);
+    var list = Object.keys(map).map(function (k) { return map[k]; });
+    list.sort(function (a, b) {
+      var an = a.last ? a.last.n : 0, bn = b.last ? b.last.n : 0;
+      if (an !== bn) return bn - an;
+      return convTitle(a.key).localeCompare(convTitle(b.key));
+    });
+    return list;
+  }
+
+  function renderConversations() {
+    var q = $("convSearch").value.trim().toLowerCase();
+    var box = $("convList");
+    box.textContent = "";
+    var total = 0;
+    conversations().forEach(function (c) {
+      var title = convTitle(c.key);
+      if (q && title.toLowerCase().indexOf(q) < 0) return;
+      var b = el("button", "conv");
+      b.type = "button";
+      b.setAttribute("aria-current", c.key === current ? "true" : "false");
+      var badge = el("span", "badge", c.key.charAt(0) === "c" ? "#" : title.charAt(0).toUpperCase());
+      badge.style.background = senderColour(title);
+      var info = el("span", "info");
+      info.appendChild(el("div", "title", title));
+      var prev = c.last ? (c.last.out ? "You: " : (c.key.charAt(0) === "c" && c.last.name ? c.last.name + ": " : "")) + c.last.text : kindLabel(c.key);
+      info.appendChild(el("div", "preview", prev));
+      b.appendChild(badge);
+      b.appendChild(info);
+      if (c.unread) b.appendChild(el("span", "count", String(c.unread)));
+      b.addEventListener("click", function () { openConversation(c.key); });
+      box.appendChild(b);
+      total += 1;
+    });
+    if (!total) box.appendChild(el("div", "empty", q ? "No matches." : "No conversations yet."));
+    var unread = conversations().reduce(function (s, c) { return s + c.unread; }, 0);
+    document.title = unread ? "(" + unread + ") Farscape" : "Farscape";
+  }
+
+  // ---------- one conversation
+  function openConversation(key) {
+    saveDraft();
+    current = key;
+    showTab("chats");
+    $("chats").classList.add("in-conv");
+    $("composer").classList.remove("hidden");
+    $("text").value = store.drafts[key] || "";
+    renderHead();
+    renderMessages(true);
+    renderConversations();
+    updateCount();
+    if (window.matchMedia("(min-width:721px)").matches) $("text").focus();
+  }
+  function renderHead() {
+    $("convTitle").textContent = convTitle(current);
+    var sub = kindLabel(current);
+    var c = current.charAt(0) === "d" ? contacts[current.slice(2)] : null;
+    if (c && c.type === 3) sub += " · sign in from a MeshCore app to receive posts";
+    else if (current.charAt(0) === "d" && !c) sub += " · not in the device's contacts";
+    $("convSub").textContent = sub;
+    $("convMenuBtn").classList.toggle("hidden", current.charAt(0) !== "c");
+  }
+  function fmtTime(ts) {
+    var d = new Date(ts * 1000);
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  function fmtDay(ts) {
+    var d = new Date(ts * 1000), today = new Date();
+    if (d.toDateString() === today.toDateString()) return "Today";
+    var y = new Date(today.getTime() - 86400000);
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
+  function textWithMentions(parent, text) {
+    var re = /@\[([^\]]{1,32})\]/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      parent.appendChild(el("span", "mention", "@" + m[1]));
+      last = re.lastIndex;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function renderMessages(jump) {
+    var box = $("msgs");
+    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    box.textContent = "";
+    var list = store.msgs.filter(function (m) { return convKey(m) === current; });
+    if (!list.length) box.appendChild(el("div", "empty", "No messages yet. Messages heard while this page is closed still appear here, up to the device's recent history."));
+    var lastDay = "";
+    var isChannel = current.charAt(0) === "c";
+    list.forEach(function (m) {
+      var ts = m.ts > 1600000000 ? m.ts : Math.floor(m.at / 1000);
+      var day = fmtDay(ts);
+      if (day !== lastDay) { box.appendChild(el("div", "day", day)); lastDay = day; }
+      var b = el("div", "msg" + (m.out ? " out" : ""));
+      if (!m.out && m.name) {
+        b.style.setProperty("--sender", senderColour(m.name));
+        if (isChannel || (contacts[current.slice(2)] || {}).type === 3) b.appendChild(el("div", "who", m.name));
+      }
+      var t = el("div", "text");
+      textWithMentions(t, m.text);
+      b.appendChild(t);
+      var meta = el("div", "meta", fmtTime(ts));
+      if (m.st === "failed") meta.appendChild(el("span", "bad", " · Failed"));
+      else if (m.st === "unconfirmed") meta.appendChild(el("span", "warn", " · Not confirmed"));
+      b.appendChild(meta);
+      var actions = el("div", "actions");
+      if (!m.out && m.name) {
+        var reply = el("button", "", "Reply");
+        reply.type = "button";
+        reply.addEventListener("click", function (e) { e.stopPropagation(); insertText("@[" + m.name + "] "); });
+        actions.appendChild(reply);
+      }
+      var copy = el("button", "", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", function (e) { e.stopPropagation(); copyText(m.text); b.classList.remove("open"); });
+      actions.appendChild(copy);
+      if (m.out && (m.st === "failed" || m.st === "unconfirmed")) {
+        var retry = el("button", "", "Send again");
+        retry.type = "button";
+        retry.addEventListener("click", function (e) { e.stopPropagation(); b.classList.remove("open"); queueParts(current, [m.text]); });
+        actions.appendChild(retry);
+      }
+      b.appendChild(actions);
+      b.addEventListener("click", function () {
+        var open = b.classList.contains("open");
+        Array.prototype.forEach.call(box.querySelectorAll(".msg.open"), function (x) { x.classList.remove("open"); });
+        if (!open) b.classList.add("open");
+      });
+      box.appendChild(b);
+    });
+    if (jump || atBottom) box.scrollTop = box.scrollHeight;
+    var maxN = list.length ? list[list.length - 1].n : 0;
+    if (maxN > (store.lastSeen[current] || 0)) { store.lastSeen[current] = maxN; persist(); }
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); }); }
+    else fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    var t = el("textarea"); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(t);
+  }
+  function insertText(s) {
+    var t = $("text");
+    t.value = s + t.value;
+    t.focus();
+    updateCount();
+  }
+
+  // ---------- composer: messages too long for one packet are split between words
+  function splitMessage(text, limit) {
+    var parts = [];
+    text = text.trim();
+    while (bytes(text) > limit) {
+      var cut = 0, lastSpace = -1, used = 0;
+      for (var i = 0; i < text.length; ) {
+        var cp = text.codePointAt(i), ch = String.fromCodePoint(cp), b = bytes(ch);
+        if (used + b > limit) break;
+        used += b;
+        i += ch.length;
+        cut = i;
+        if (/\s/.test(ch)) lastSpace = i;
+      }
+      var at = lastSpace > 0 ? lastSpace : cut;
+      parts.push(text.slice(0, at).trim());
+      text = text.slice(at).trim();
+    }
+    if (text) parts.push(text);
+    return parts.filter(function (p) { return p.length; });
+  }
+  function updateCount() {
+    if (!current) return;
+    var t = $("text"), limit = limitFor(current), n = bytes(t.value.trim());
+    var parts = 1, left = limit - n;
+    if (n > limit) {
+      // room left in the part being typed, as the message will actually be split
+      var split = splitMessage(t.value, limit);
+      parts = split.length;
+      left = limit - bytes(split[split.length - 1]);
+    }
+    var near = left < 20;
+    t.classList.toggle("near", near);
+    $("count").classList.toggle("near", near);
+    $("count").textContent = (parts > 1 ? parts + "× " : "") + left;
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight + 4, 160) + "px";
+  }
+  function saveDraft() {
+    if (!current) return;
+    var v = $("text").value;
+    if (v) store.drafts[current] = v; else delete store.drafts[current];
+    persist();
+  }
+
+  var queue = [];
+  var sendingNow = false;
+  function queueParts(key, parts) {
+    parts.forEach(function (p) { queue.push({ key: key, text: p }); });
+    pump();
+  }
+  function pump() {
+    if (sendingNow || !queue.length) { if (!queue.length) $("sending").classList.add("hidden"); return; }
+    sendingNow = true;
+    var job = queue.shift();
+    var dest = job.key.charAt(0) === "c" ? "c" + job.key.slice(2) : "d" + job.key.slice(2);
+    var label = $("sending");
+    label.classList.remove("hidden");
+    label.textContent = queue.length ? "Sending… " + queue.length + " more part" + (queue.length > 1 ? "s" : "") + " to go" : "Sending…";
+    apiJson("send", { to: dest }, job.text).then(function () {
+      return poll();
+    }).catch(function (err) {
+      label.textContent = "Not sent: " + err.message;
+      queue = [];
+    }).then(function () {
+      sendingNow = false;
+      // parts of a long message go 5 seconds apart, as in Farscape
+      if (queue.length) setTimeout(pump, 5000); else setTimeout(function () { if (!queue.length && !sendingNow && label.textContent.indexOf("Not sent") !== 0) label.classList.add("hidden"); }, 300);
+    });
+  }
+  $("composer").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!current) return;
+    var t = $("text"), text = t.value.trim();
+    if (!text) return;
+    queueParts(current, splitMessage(text, limitFor(current)));
+    t.value = "";
+    delete store.drafts[current];
+    persist();
+    updateCount();
+  });
+  $("text").addEventListener("input", function () { updateCount(); saveDraft(); });
+  $("text").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit ? $("composer").requestSubmit() : $("sendBtn").click(); }
+  });
+  $("backBtn").addEventListener("click", function () { saveDraft(); current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
+  $("convSearch").addEventListener("input", renderConversations);
+  $("addChannelBtn").addEventListener("click", function () {
+    var name = prompt("Channel name. Start with # for a public hashtag channel (for example #local). For a private channel, type the name, then a space, then its 32-digit hex secret.");
+    if (!name) return;
+    name = name.trim();
+    var body = name;
+    var m = name.match(/^(.+?)\s+([0-9a-fA-F]{32})$/);
+    if (m) body = m[1] + "\n" + m[2];
+    apiJson("channel-add", null, body).then(function (r) {
+      return loadState().then(function () { openConversation("c:" + r.i); });
+    }).catch(function (err) { alert("Couldn't add the channel: " + err.message); });
+  });
+  $("convMenuBtn").addEventListener("click", function () {
+    if (!current || current.charAt(0) !== "c") return;
+    if (!confirm("Remove " + convTitle(current) + " from the device? Messages already shown here stay in this browser.")) return;
+    apiJson("channel-remove", { i: current.slice(2) }, "").then(function () {
+      current = null;
+      $("chats").classList.remove("in-conv");
+      $("composer").classList.add("hidden");
+      $("convTitle").textContent = "Choose a conversation";
+      $("convSub").textContent = "";
+      $("msgs").textContent = "";
+      return loadState();
+    }).catch(function (err) { alert("Couldn't remove it: " + err.message); });
+  });
+
+  // ---------- contacts
+  var TYPES = { 1: "Companion", 2: "Repeater", 3: "Room", 4: "Sensor" };
+  function ago(ts) {
+    if (!ts) return "never heard";
+    var s = Math.floor(Date.now() / 1000) - ts;
+    if (s < 0) return "heard recently";
+    if (s < 3600) return "heard " + Math.max(1, Math.floor(s / 60)) + " min ago";
+    if (s < 86400) return "heard " + Math.floor(s / 3600) + " h ago";
+    return "heard " + Math.floor(s / 86400) + " d ago";
+  }
+  function renderContacts() {
+    var q = $("contactSearch").value.trim().toLowerCase(), type = $("contactType").value;
+    var box = $("contactList");
+    box.textContent = "";
+    var list = contactList.filter(function (c) {
+      return (!type || String(c.type) === type) && (!q || c.name.toLowerCase().indexOf(q) >= 0 || c.key.indexOf(q) === 0);
+    }).sort(function (a, b) { return (b.fav - a.fav) || (b.heard - a.heard); });
+    list.forEach(function (c) {
+      var row = el("div", "contact");
+      var badge = el("span", "badge", c.name.charAt(0).toUpperCase());
+      badge.style.cssText = "flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0d1215;background:" + senderColour(c.name);
+      var info = el("div", "info");
+      info.appendChild(el("div", "title", (c.fav ? "★ " : "") + c.name));
+      info.appendChild(el("div", "preview", (TYPES[c.type] || "Node") + " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard)));
+      row.appendChild(badge);
+      row.appendChild(info);
+      if (c.type === 1 || c.type === 3) {
+        var b = el("button", "", "Message");
+        b.type = "button";
+        b.addEventListener("click", function () { openConversation("d:" + c.key); });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+    if (!list.length) box.appendChild(el("div", "empty", contactList.length ? "No matches." : "No contacts yet. Send an advert from Settings so others can find you."));
+  }
+  $("contactSearch").addEventListener("input", renderContacts);
+  $("contactType").addEventListener("change", renderContacts);
+
+  // ---------- settings
+  function renderSettings() {
+    if (!state) return;
+    if (document.activeElement !== $("setName")) $("setName").value = state.name;
+    var r = state.radio;
+    $("radioInfo").textContent = r.freq + " MHz · BW " + r.bw + " kHz · SF" + r.sf + " · CR " + r.cr + " · " + r.tx + " dBm · key " + state.key.slice(0, 8) + "…";
+    var w = state.wifi;
+    $("wifiInfo").textContent = w.connected ? "Connected to " + w.ssid + " at " + w.ip + "."
+      : w.ssid ? "Trying to connect to " + w.ssid + "." + (w.setupNetwork ? " The setup network is open." : "")
+      : "No network set." + (w.setupNetwork ? " You're on the setup network." : "");
+    if (document.activeElement !== $("wifiSsid") && !$("wifiSsid").value) $("wifiSsid").value = w.ssid;
+    $("setupAp").checked = w.setupNetworkAllowed;
+    $("fwInfo").textContent = "Running " + state.version + ". Message history on the device: " + state.historySize + " messages.";
+  }
+  function show(id, p) {
+    $(id).textContent = "…";
+    return p.then(function (t) { $(id).textContent = String(t).replace(/^> ?/, ""); return t; })
+      .catch(function (e) { $(id).textContent = e.message; throw e; });
+  }
+  $("saveName").addEventListener("click", function () {
+    var v = $("setName").value.trim();
+    if (!v) return;
+    show("deviceOut", cli("set name " + v)).then(loadState).catch(function () {});
+  });
+  $("advertZero").addEventListener("click", function () { show("deviceOut", apiJson("advert", { flood: 0 }, "").then(function () { return "Advert sent to nearby nodes"; })).catch(function () {}); });
+  $("advertFlood").addEventListener("click", function () { show("deviceOut", apiJson("advert", { flood: 1 }, "").then(function () { return "Advert sent across the mesh"; })).catch(function () {}); });
+  $("saveWifi").addEventListener("click", function () {
+    var ssid = $("wifiSsid").value.trim(), pwd = $("wifiPwd").value;
+    if (!ssid) { $("wifiOut").textContent = "Enter the network name."; return; }
+    if (!confirm("Connect the device to " + ssid + "? This page may lose the device while it changes network.")) return;
+    show("wifiOut", cli("set wifi.pwd " + pwd).then(function () { return cli("set wifi.ssid " + ssid); })).then(function () { $("wifiPwd").value = ""; }).catch(function () {});
+  });
+  $("forgetWifi").addEventListener("click", function () {
+    if (!confirm("Forget the Wi-Fi network? The device opens its setup network instead.")) return;
+    show("wifiOut", cli("set wifi.clear")).then(function () { $("wifiSsid").value = ""; }).catch(function () {});
+  });
+  $("setupAp").addEventListener("change", function () {
+    show("wifiOut", cli("set setup.ap " + ($("setupAp").checked ? "on" : "off"))).catch(function () {});
+  });
+  $("savePwd").addEventListener("click", function () {
+    var v = $("newPwd").value;
+    if (v.length < 4) { $("pwdOut").textContent = "Use at least 4 characters."; return; }
+    if (/\s/.test(v)) { $("pwdOut").textContent = "Spaces aren't allowed."; return; }
+    show("pwdOut", cli("set web.password " + v)).then(function () { $("newPwd").value = ""; return loadState(); }).catch(function () {});
+  });
+  $("pwlink").addEventListener("click", function (e) { e.preventDefault(); showTab("settings"); $("newPwd").focus(); });
+  $("reboot").addEventListener("click", function () {
+    if (!confirm("Restart the device?")) return;
+    cli("reboot").catch(function () {});
+    $("netpill").className = "pill warn";
+    $("netpill").textContent = "Restarting…";
+  });
+  $("signOut").addEventListener("click", signOut);
+  $("fwUpload").addEventListener("click", function () {
+    var f = $("fwFile").files[0];
+    if (!f) { $("fwOut").textContent = "Choose a firmware.bin file first."; return; }
+    if (!confirm("Install " + f.name + "? Don't power off the device while it installs.")) return;
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/firmware-update");
+    xhr.setRequestHeader("X-Auth-Token", token);
+    xhr.upload.onprogress = function (e) { if (e.lengthComputable) $("fwOut").textContent = "Uploading… " + Math.round(100 * e.loaded / e.total) + "%"; };
+    xhr.onload = function () { $("fwOut").textContent = xhr.status === 200 ? "Installed. The device is restarting." : "Failed: " + xhr.responseText; };
+    xhr.onerror = function () { $("fwOut").textContent = "Upload failed. Check the connection and try again."; };
+    xhr.send(f);
+  });
+
+  // ---------- tabs
+  function showTab(name) {
+    ["chats", "contacts", "settings"].forEach(function (t) {
+      $(t).classList.toggle("hidden", t !== name);
+      $("tab" + t.charAt(0).toUpperCase() + t.slice(1)).setAttribute("aria-pressed", t === name ? "true" : "false");
+    });
+    if (name === "contacts") { renderContacts(); loadContacts(); }
+  }
+  $("tabChats").addEventListener("click", function () { showTab("chats"); });
+  $("tabContacts").addEventListener("click", function () { showTab("contacts"); });
+  $("tabSettings").addEventListener("click", function () { showTab("settings"); loadState(); });
+
+  // Full-height layout that follows the visible screen (older Safari has no dvh units).
+  function fitHeight() { $("app").style.setProperty("--vh", window.innerHeight + "px"); }
+  window.addEventListener("resize", fitHeight);
+  fitHeight();
+
+  // ---------- start
+  renderConversations();
+  loadState().then(function () { return loadContacts(); }).then(poll);
+  setInterval(function () { if (!document.hidden) poll(); }, 2500);
+  setInterval(function () { if (document.hidden) poll(); }, 15000);
+  setInterval(loadState, 20000);
+  setInterval(loadContacts, 120000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+#pragma once
+
+// Farscape web companion: joins the home Wi-Fi (or opens a setup network), serves a
+// small chat interface over HTTPS, and keeps a message history for it.
+//
+// Threading: the web server runs on its own task. Every request that touches the mesh
+// is handed to the main loop through a one-slot mailbox and answered from there, so
+// the mesh, contacts and history are only ever touched by the main loop.
+
+#if defined(FARSCAPE_WEB)
+
+#include <Arduino.h>
+#include <helpers/NetworkService.h>
+#include <helpers/web/WebService.h>
+#include <helpers/web/WebPanelServer.h>
+#include <helpers/BaseChatMesh.h>
+
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
+#ifndef FARSCAPE_HISTORY_SIZE
+  #if defined(BOARD_HAS_PSRAM)
+    #define FARSCAPE_HISTORY_SIZE 400
+  #else
+    #define FARSCAPE_HISTORY_SIZE 48
+  #endif
+#endif
+
+#ifndef FARSCAPE_DEFAULT_WEB_PASSWORD
+  #define FARSCAPE_DEFAULT_WEB_PASSWORD "password"
+#endif
+
+class MyMesh;
+
+// One message in the web history.
+struct FarscapeMsg {
+  uint32_t seq;          // stable id, increases with each new message
+  uint32_t rev;          // change counter: set when added and when its status changes
+  uint32_t ts;           // sender's timestamp (ours for outgoing)
+  uint32_t ack;          // expected ACK for an outgoing direct message, 0 if none
+  uint32_t deadline_ms;  // when an unacknowledged direct message stops waiting
+  uint8_t kind;          // FarscapeMsg::DIRECT or CHANNEL
+  uint8_t out;           // 1 when we sent it
+  uint8_t status;        // FarscapeMsg::NONE, PENDING, DELIVERED, UNCONFIRMED, FAILED
+  uint8_t channel;       // channel slot, for CHANNEL
+  uint8_t peer[PUB_KEY_SIZE];  // the other side of a DIRECT conversation
+  char name[32];         // who wrote it (channel sender, DM contact or room author)
+  char text[MAX_TEXT_LEN + 1];
+
+  enum { DIRECT = 0, CHANNEL = 1 };
+  enum { NONE = 0, PENDING = 1, DELIVERED = 2, UNCONFIRMED = 3, FAILED = 4 };
+};
+
+class FarscapeWeb : public WebPanelCommandRunner {
+public:
+  FarscapeWeb();
+
+  void begin(FILESYSTEM* fs, MyMesh* mesh, const char* legacy_ssid, const char* legacy_pwd, const uint8_t* self_pub_key);
+  void loop();
+
+  // True once the station has an address or the setup network is up.
+  bool isNetworkUp() const;
+  bool isStationUp() const { return _network.isWifiConnected(); }
+
+  // History hooks, called from the main loop by MyMesh.
+  void recordIncomingDirect(const uint8_t* peer, const char* name, uint32_t ts, const char* text);
+  void recordIncomingChannel(uint8_t channel, uint32_t ts, const char* text);
+  void recordOutgoingDirect(const uint8_t* peer, const char* name, uint32_t ts, const char* text, uint32_t ack,
+                            uint32_t timeout_ms, bool failed);
+  void recordOutgoingChannel(uint8_t channel, const char* self_name, uint32_t ts, const char* text);
+  void onAck(const uint8_t* ack_crc);
+
+  // CLI commands this layer owns (wifi.*, web.*, setup.ap). Returns false for others.
+  bool handleCommand(const char* command, char* reply, size_t reply_size);
+
+  // History access for the API (main loop only).
+  uint32_t bootId() const { return _boot_id; }
+  uint32_t latestRev() const { return _rev; }
+  int historyCapacity() const { return _capacity; }
+  int historyCount() const { return _count; }
+  const FarscapeMsg* historyAt(int i) const;  // 0 = oldest
+  bool isDefaultPassword() const;
+  NetworkService& network() { return _network; }
+
+  // WebPanelCommandRunner (called on the httpd task)
+  void runWebCommand(const char* command, char* reply, size_t reply_size) override;
+  const char* getWebAdminPassword() const override { return _password; }
+  bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len, char* reply,
+                    size_t reply_size, int* status) override;
+
+private:
+  struct Job {
+    bool is_cli;
+    bool is_post;
+    const char* op;
+    const char* query;
+    const char* body;
+    size_t body_len;
+    char* reply;
+    size_t reply_size;
+    int status;
+    bool handled;
+    volatile bool done;
+  };
+
+  bool submit(Job& job);
+  void runPendingJob();
+  FarscapeMsg* append();
+  void touch(FarscapeMsg* m);
+  bool loadPassword();
+  bool savePassword(const char* pwd);
+  void syncClockFromNetwork();
+
+  FILESYSTEM* _fs;
+  MyMesh* _mesh;
+  NetworkService _network;
+  WebService _web;
+  FarscapeMsg* _history;
+  int _capacity;
+  int _head;   // index of the oldest message
+  int _count;
+  uint32_t _seq;
+  uint32_t _rev;
+  uint32_t _boot_id;
+  char _password[33];
+  unsigned long _last_clock_check;
+  uint32_t _last_deadline_check;
+
+  SemaphoreHandle_t _job_mutex;
+  SemaphoreHandle_t _job_done;
+  SemaphoreHandle_t _submit_mutex;
+  Job* volatile _job;
+};
+
+#endif

@@ -32,6 +32,14 @@ public:
     }
     return false;
   }
+  // JSON API for builds that serve their own pages (FARSCAPE_COMPANION). Called on the
+  // httpd task for GET and POST /api/farscape?op=<op>; the reply is JSON written into
+  // `reply`. Return false for an unknown op. `status` defaults to 200.
+  virtual bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len,
+                            char* reply, size_t reply_size, int* status) {
+    (void)is_post; (void)op; (void)query; (void)body; (void)body_len; (void)reply; (void)reply_size; (void)status;
+    return false;
+  }
 };
 
 class WebPanelServer {
@@ -84,6 +92,9 @@ private:
   static esp_err_t handleCommand(httpd_req_t* req);
   static esp_err_t handleFirmwareUpdate(httpd_req_t* req);
   static esp_err_t handleStats(httpd_req_t* req);
+#if defined(FARSCAPE_COMPANION)
+  static esp_err_t handleFarscapeApi(httpd_req_t* req);
+#endif
 
   bool readRequestBody(httpd_req_t* req, char* buffer, size_t buffer_size) const;
   void refreshToken();

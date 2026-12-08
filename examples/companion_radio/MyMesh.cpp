@@ -402,6 +402,9 @@ void MyMesh::onContactPathUpdated(const ContactInfo &contact) {
 }
 
 ContactInfo*  MyMesh::processAck(const uint8_t *data) {
+#if defined(FARSCAPE_WEB)
+  farscape.onAck(data);
+#endif
   if (_listener) {
     uint32_t ack_crc;
     memcpy(&ack_crc, data, 4);
@@ -452,6 +455,22 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
   memcpy(&out_frame[i], text, tlen);
   i += tlen;
   addToOfflineQueue(out_frame, i);
+
+#if defined(FARSCAPE_WEB)
+  if (txt_type == TXT_TYPE_PLAIN) {
+    farscape.recordIncomingDirect(from.id.pub_key, from.name, sender_timestamp, text);
+  } else if (txt_type == TXT_TYPE_SIGNED_PLAIN && extra_len >= 4) {
+    // a room server post: the author is identified by a 4-byte key prefix
+    ContactInfo* author = lookupContactByPubKey(extra, 4);
+    char author_name[32];
+    if (author != NULL) {
+      StrHelper::strncpy(author_name, author->name, sizeof(author_name));
+    } else {
+      mesh::Utils::toHex(author_name, extra, 4);
+    }
+    farscape.recordIncomingDirect(from.id.pub_key, author_name, sender_timestamp, text);
+  }
+#endif
 
   if (_serial->isConnected()) {
     uint8_t frame[1];
@@ -568,6 +587,12 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
   memcpy(&out_frame[i], text, tlen);
   i += tlen;
   addToOfflineQueue(out_frame, i);
+
+#if defined(FARSCAPE_WEB)
+  if (channel_idx < MAX_GROUP_CHANNELS) {
+    farscape.recordIncomingChannel(channel_idx, timestamp, text);
+  }
+#endif
 
   if (_serial->isConnected()) {
     uint8_t frame[1];
@@ -999,6 +1024,11 @@ void MyMesh::begin() {
 
   MESH_DEBUG_PRINTLN("RX Boosted Gain Mode: %s",
                      radio_driver.getRxBoostedGainMode() ? "Enabled" : "Disabled");
+
+#if defined(FARSCAPE_WEB)
+  board.setInhibitSleep(true);  // Wi-Fi stays up for the web interface
+  farscape.begin(_store->getPrimaryFS(), this, _prefs.wifi_ssid, _prefs.wifi_pwd, self_id.pub_key);
+#endif
 }
 
 const char *MyMesh::getNodeName() {
@@ -1143,6 +1173,13 @@ void MyMesh::handleCmdFrame(size_t len) {
         result = sendMessage(*recipient, msg_timestamp, attempt, text, expected_ack, est_timeout);
       }
       // TODO: add expected ACK to table
+#if defined(FARSCAPE_WEB)
+      if (txt_type == TXT_TYPE_PLAIN) {
+        farscape.recordOutgoingDirect(recipient->id.pub_key, recipient->name, msg_timestamp, text,
+                                      result == MSG_SEND_FAILED ? 0 : expected_ack, est_timeout,
+                                      result == MSG_SEND_FAILED);
+      }
+#endif
       if (result == MSG_SEND_FAILED) {
         writeErrFrame(ERR_CODE_TABLE_FULL);
       } else {
@@ -1181,6 +1218,16 @@ void MyMesh::handleCmdFrame(size_t len) {
       ChannelDetails channel;
       bool success = getChannel(channel_idx, channel);
       if (success && sendGroupMessage(msg_timestamp, channel.channel, _prefs.node_name, text, len - i)) {
+#if defined(FARSCAPE_WEB)
+        {
+          char sent[MAX_TEXT_LEN + 1];
+          int sent_len = len - i;
+          if (sent_len > MAX_TEXT_LEN) sent_len = MAX_TEXT_LEN;
+          memcpy(sent, text, sent_len);
+          sent[sent_len] = 0;
+          farscape.recordOutgoingChannel(channel_idx, _prefs.node_name, msg_timestamp, sent);
+        }
+#endif
         writeOKFrame();
       } else {
         writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
@@ -2077,6 +2124,12 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     command += 3;
   }
 
+#if defined(FARSCAPE_WEB)
+  if (farscape.handleCommand(command, reply, 160)) {  // Wi-Fi and web settings for this build
+    return true;
+  }
+#endif
+
   if (_prefs.getRadioPrefs()->handleCommand(command, sender_timestamp, reply)) {  // is radio CLI command?
     if (_prefs.getRadioPrefs()->isDirty()) { savePrefs(); }
     return true;
@@ -2610,6 +2663,10 @@ void MyMesh::loop() {
     saveContacts();
     dirty_contacts_expiry = 0;
   }
+
+#if defined(FARSCAPE_WEB)
+  farscape.loop();
+#endif
 }
 
 // To check if there is pending work

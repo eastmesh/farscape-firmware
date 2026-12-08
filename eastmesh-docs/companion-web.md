@@ -1,0 +1,75 @@
+# Farscape Web Companion
+
+The `*_companion_radio_web` builds are MeshCore companion radios with a chat page built in. The radio joins your Wi-Fi, or opens its own setup network when it can't, and any browser on that network can open it to read and send messages. No app or computer needs to stay connected.
+
+Builds:
+
+| Board | Build | Message history on the device |
+| --- | --- | --- |
+| Heltec V4 | `heltec_v4_companion_radio_web` | 400 messages |
+| Heltec V3 | `Heltec_v3_companion_radio_web` | 48 messages (no PSRAM) |
+
+Each browser also keeps its own copy of the last 1,500 messages it has seen, so history stays visible in that browser after the device restarts.
+
+## First setup
+
+1. Flash the build and power the radio.
+2. With no Wi-Fi saved, it opens an open network called **Farscape-XXXX** (`XXXX` is the start of its public key). Join it.
+3. Open `https://192.168.4.1/`. Accept the certificate warning: the device uses a self-signed certificate.
+4. Sign in with the password **password**.
+5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The device moves to your network and the setup network closes.
+6. Find the device's new address from your router, or open `https://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
+7. Change the web password in **Settings → Web password**. The page reminds you until you do.
+
+If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
+
+## Using it
+
+- **Chats** lists channels and conversations, newest first, with unread counts. Pick one to read it and write in the box at the bottom. Enter sends; Shift+Enter starts a new line.
+- The box shows how many bytes are left in the message. Longer messages are split between words and the parts are sent five seconds apart.
+- Tap a message for **Reply** (starts your message with `@[name]`), **Copy**, and **Send again** for a direct message that failed or wasn't confirmed.
+- **＋** adds a channel: type `#name` for a hashtag channel, or a name, a space and the 32-digit hex secret for a private one. **Remove** in a channel's header removes it from the device.
+- **Contacts** lists everything the radio knows. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
+- **Settings** has the device name, adverts, Wi-Fi, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+
+Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
+
+The device's clock is set from network time while it's on your Wi-Fi. On the setup network, the page gives it your browser's time instead.
+
+## MeshCore apps
+
+The MeshCore apps can still connect over Wi-Fi on port 5000, as with the `*_companion_radio_wifi` builds. Messages they send and receive also appear in the web page's history. A message is removed from the device's queue once an app collects it, but stays in the web history.
+
+## CLI
+
+These work from the CLI in a MeshCore app and from the serial rescue console:
+
+| Command | What it does |
+| --- | --- |
+| `set wifi.ssid <name>` / `set wifi.pwd <password>` | Join a network (each change reconnects) |
+| `set wifi.clear` | Forget the network |
+| `get wifi.status` | Connection, address and signal |
+| `wifi.reconnect` | Reconnect now |
+| `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open |
+| `get web.status` | Web server state and address |
+| `set web.password <password>` | 4 to 32 characters, no spaces |
+
+Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
+
+## Security
+
+- Anyone on the same network who knows the password can read and send messages and change settings. Change the default password, and don't expose the device to the internet.
+- The setup network has no Wi-Fi password while it's open. It only opens while Wi-Fi isn't working.
+- Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Changing the password doesn't sign out browsers that are already signed in.
+
+## Working on the page
+
+The page's source is `src/helpers/web/companion/login.html` and `app.html`. After editing them, run:
+
+```bash
+python3 eastmesh-tools/build-companion-panel.py
+```
+
+to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 eastmesh-tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). The mock answers the same requests as the firmware, with made-up contacts and traffic.
+
+The page avoids features missing from Safari 15 (iOS 15), such as `<dialog>`, `color-mix()` and `dvh` units, and falls back where `requestSubmit()` is missing.

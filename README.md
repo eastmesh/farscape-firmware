@@ -6,6 +6,12 @@ This repository started as a copy of [xJARiD/MeshCore-EastMesh](https://github.c
 
 The upstream GitHub Actions workflows are kept in `.github/upstream-workflows/` but are not active. Move one back to `.github/workflows/` to turn it on.
 
+**Web companion builds** (`heltec_v4_companion_radio_web`, `Heltec_v3_companion_radio_web`) serve the chat page. See [eastmesh-docs/companion-web.md](./eastmesh-docs/companion-web.md) for setup and use, and build one with:
+
+```bash
+uv run pio run -e heltec_v4_companion_radio_web
+```
+
 The rest of this README is the upstream MeshCore-EastMesh README, unchanged for now.
 
 ---

@@ -14,7 +14,11 @@
 #include "EastMeshFavicon.h"
 #include "../mqtt/generated/WebPanelCert.h"
 
-#if defined(EASTMESH_ROOM_SERVER)
+#if defined(FARSCAPE_COMPANION)
+  #include "CompanionPanelHtml.h"
+  #define WEB_PANEL_LOGIN_HTML kCompanionPanelLoginHtml
+  #define WEB_PANEL_APP_HTML kCompanionPanelAppHtml
+#elif defined(EASTMESH_ROOM_SERVER)
   #include "RoomPanelHtml.h"
   #define WEB_PANEL_LOGIN_HTML kRoomPanelLoginHtml
   #define WEB_PANEL_APP_HTML kRoomPanelAppHtml
@@ -247,7 +251,7 @@ esp_err_t sendLegacyStatsBundle(httpd_req_t* req, WebPanelCommandRunner* runner,
   return rc;
 }
 
-#if !defined(EASTMESH_ROOM_SERVER)
+#if !defined(EASTMESH_ROOM_SERVER) && !defined(FARSCAPE_COMPANION)
 const char kWebPanelLoginHtml[] PROGMEM = R"HTML(
 <!doctype html>
 <html>
@@ -384,7 +388,7 @@ const char kWebPanelStatsDisabledHtml[] PROGMEM = R"HTML(
 </html>
 )HTML";
 
-#if !defined(EASTMESH_ROOM_SERVER)
+#if !defined(EASTMESH_ROOM_SERVER) && !defined(FARSCAPE_COMPANION)
 const char kWebPanelAppHtml[] PROGMEM = R"HTML(
 <!doctype html>
 <html>
@@ -3388,7 +3392,11 @@ bool WebPanelServer::start() {
 
   httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
   config.httpd.max_open_sockets = 2;
+#if defined(FARSCAPE_COMPANION)
+  config.httpd.max_uri_handlers = 11;
+#else
   config.httpd.max_uri_handlers = 9;
+#endif
   config.httpd.max_resp_headers = 4;
   config.httpd.backlog_conn = 2;
   config.httpd.recv_wait_timeout = 15;
@@ -3434,6 +3442,12 @@ bool WebPanelServer::start() {
   httpd_register_uri_handler(_server, &command_uri);
   httpd_register_uri_handler(_server, &firmware_update_uri);
   httpd_register_uri_handler(_server, &stats_uri);
+#if defined(FARSCAPE_COMPANION)
+  httpd_uri_t farscape_get_uri = {.uri = "/api/farscape", .method = HTTP_GET, .handler = &WebPanelServer::handleFarscapeApi, .user_ctx = &_route_context};
+  httpd_uri_t farscape_post_uri = {.uri = "/api/farscape", .method = HTTP_POST, .handler = &WebPanelServer::handleFarscapeApi, .user_ctx = &_route_context};
+  httpd_register_uri_handler(_server, &farscape_get_uri);
+  httpd_register_uri_handler(_server, &farscape_post_uri);
+#endif
 
   httpd_config_t redirect_config = HTTPD_DEFAULT_CONFIG();
   redirect_config.server_port = 80;
@@ -3638,7 +3652,15 @@ esp_err_t WebPanelServer::handleLogin(httpd_req_t* req) {
   }
 
   freeScratchBuffer(password);
+#if defined(FARSCAPE_COMPANION)
+  // Several browsers (phone, laptop) use the companion at once: they share the session
+  // rather than each sign-in signing the others out. It ends after the idle timeout.
+  if (ctx->self->_token[0] == 0) {
+    ctx->self->refreshToken();
+  }
+#else
   ctx->self->refreshToken();
+#endif
   ctx->self->noteActivity();
   WEB_PANEL_LOG("login accepted");
   httpd_resp_set_type(req, "text/plain; charset=utf-8");
@@ -3817,6 +3839,83 @@ esp_err_t WebPanelServer::handleStats(httpd_req_t* req) {
   freeScratchBuffer(reply);
   return rc;
 }
+
+#if defined(FARSCAPE_COMPANION)
+#ifndef FARSCAPE_API_REPLY_SIZE
+  #define FARSCAPE_API_REPLY_SIZE 8192
+#endif
+#ifndef FARSCAPE_API_BODY_SIZE
+  #define FARSCAPE_API_BODY_SIZE 640
+#endif
+esp_err_t WebPanelServer::handleFarscapeApi(httpd_req_t* req) {
+  auto* ctx = static_cast<RouteContext*>(req->user_ctx);
+  if (ctx == nullptr || ctx->self == nullptr || ctx->self->_runner == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  if (!ctx->self->isAuthorized(req)) {
+    markCloseAfterSend(req);
+    return finishAndClose(req, httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized"));
+  }
+  const bool is_post = req->method == HTTP_POST;
+  if (is_post && req->content_len >= static_cast<int>(FARSCAPE_API_BODY_SIZE)) {
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too large");
+  }
+
+  char query[kWebStatsQueryBufferSize + 64];
+  query[0] = 0;
+  const size_t query_len = httpd_req_get_url_query_len(req);
+  if (query_len > 0 && query_len < sizeof(query)) {
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+  }
+  char op[24];
+  if (httpd_query_key_value(query, "op", op, sizeof(op)) != ESP_OK) {
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing op");
+  }
+
+  char* body = allocScratchBuffer(FARSCAPE_API_BODY_SIZE);
+  char* reply = allocScratchBuffer(FARSCAPE_API_REPLY_SIZE);
+  if (body == nullptr || reply == nullptr) {
+    freeScratchBuffer(body);
+    freeScratchBuffer(reply);
+    return httpd_resp_send_500(req);
+  }
+  body[0] = 0;
+  size_t body_len = 0;
+  if (is_post && req->content_len > 0) {
+    if (!ctx->self->readRequestBody(req, body, FARSCAPE_API_BODY_SIZE)) {
+      freeScratchBuffer(body);
+      freeScratchBuffer(reply);
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad request");
+    }
+    body_len = static_cast<size_t>(req->content_len);
+  }
+
+  ctx->self->noteActivity();
+  reply[0] = 0;
+  int status = 200;
+  const bool handled =
+      ctx->self->_runner->handleWebApi(is_post, op, query, body, body_len, reply, FARSCAPE_API_REPLY_SIZE, &status);
+  esp_err_t rc;
+  if (!handled) {
+    rc = httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Unknown op");
+  } else {
+    switch (status) {
+      case 200: break;
+      case 400: httpd_resp_set_status(req, "400 Bad Request"); break;
+      case 404: httpd_resp_set_status(req, "404 Not Found"); break;
+      case 409: httpd_resp_set_status(req, "409 Conflict"); break;
+      case 503: httpd_resp_set_status(req, "503 Service Unavailable"); break;
+      default: httpd_resp_set_status(req, "500 Internal Server Error"); break;
+    }
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    rc = httpd_resp_send(req, reply[0] ? reply : "{}", HTTPD_RESP_USE_STRLEN);
+  }
+  freeScratchBuffer(body);
+  freeScratchBuffer(reply);
+  return rc;
+}
+#endif
 
 bool WebPanelServer::readRequestBody(httpd_req_t* req, char* buffer, size_t buffer_size) const {
   if (req == nullptr || buffer == nullptr || buffer_size == 0 || req->content_len <= 0 ||

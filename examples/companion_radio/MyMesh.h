@@ -70,6 +70,10 @@
 #include <helpers/TransportKeyStore.h>
 #include <helpers/MeshEventListener.h>
 
+#if defined(FARSCAPE_WEB)
+#include "FarscapeWeb.h"
+#endif
+
 /* -------------------------------------------------------------------------------------- */
 
 #define REQ_TYPE_GET_STATUS             0x01 // same as _GET_STATS
@@ -190,6 +194,14 @@ public:
 
   // To check if there is pending work
   bool hasPendingWork() const;
+
+#if defined(FARSCAPE_WEB)
+  // Farscape web interface (FarscapeWeb.cpp, MyMeshWeb.cpp). Main loop only.
+  FarscapeWeb farscape;
+  void runCli(const char* command, char* reply, size_t reply_size);
+  bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len,
+                    char* reply, size_t reply_size, int* status);
+#endif
 
 private:
   void writeOKFrame();

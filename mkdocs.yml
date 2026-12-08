@@ -44,6 +44,7 @@ nav:
   - Room Server: room-server.md
   - Migration: migration.md
   - Web Panel: web-panel.md
+  - Farscape Web Companion: companion-web.md
   - Repeater API: api.md
   - Local Builds: local-builds.md
   - CLI Reference: custom-cli.md

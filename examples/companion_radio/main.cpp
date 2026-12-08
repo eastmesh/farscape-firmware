@@ -136,6 +136,41 @@ void halt() {
 static void loopDuringDisplayRefresh();
 #endif
 
+#ifdef HAS_ESP_MDNS
+static void startMdns() {
+  const char* nodeName = the_mesh.getNodeName();
+
+  // "meshcore_" prefix + sanitized node name, capped at 63 chars (max DNS label length)
+  char mdnsName[64];
+  const size_t prefixLen = snprintf(mdnsName, sizeof(mdnsName), "meshcore_");
+  size_t pos = prefixLen;
+  for (size_t i = 0; nodeName[i] != '\0' && pos < sizeof(mdnsName) - 1; ++i) {
+    const char c = nodeName[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '-' || c == '_') {
+      mdnsName[pos++] = c;
+    }
+  }
+  mdnsName[pos] = '\0';
+
+  if (!MDNS.begin(mdnsName)) {
+    WIFI_DEBUG_PRINTLN("mDNS failed to start!");
+  } else {
+    MDNS.addService("meshcore", "tcp", TCP_PORT);
+    MDNS.addServiceTxt("meshcore", "tcp", "node-name", nodeName);
+    MDNS.addServiceTxt("meshcore", "tcp", "firmware-version", FIRMWARE_VERSION);
+    char protocol[12];
+    snprintf(protocol, sizeof(protocol), "%d", (int)FIRMWARE_VER_CODE);
+    MDNS.addServiceTxt("meshcore", "tcp", "protocol-version", (const char*)protocol);
+    MDNS.addServiceTxt("meshcore", "tcp", "build-date", __DATE__);
+    MDNS.addServiceTxt("meshcore", "tcp", "build-time", __TIME__);
+#if defined(FARSCAPE_WEB)
+    MDNS.addService("https", "tcp", 443);   // the Farscape web interface
+#endif
+  }
+}
+#endif
+
 void setup() {
   Serial.begin(115200);
   board.begin();
@@ -221,7 +256,11 @@ void setup() {
 #endif
 
 // add wifi interface
-#ifdef ENABLE_WIFI_INTERFACE
+#if defined(FARSCAPE_WEB)
+  // Wi-Fi (home network or setup network) is run by the_mesh.farscape; the TCP companion
+  // port opens once the network is up (see loop()).
+  interface_manager.addInterface(InterfaceType::WiFi, &wifi_interface);
+#elif defined(ENABLE_WIFI_INTERFACE)
   // use wifi ssid and password from prefs if ssid is not empty, otherwise use the build flag defaults
   if (the_mesh.getNodePrefs()->wifi_ssid[0]) {
     strcpy(wifi_ssid, the_mesh.getNodePrefs()->wifi_ssid);
@@ -276,34 +315,8 @@ void setup() {
   interface_manager.addInterface(InterfaceType::Ethernet, &ethernet_interface);
 #endif
 
-#ifdef HAS_ESP_MDNS
-  const char* nodeName = the_mesh.getNodeName();
-
-  // "meshcore_" prefix + sanitized node name, capped at 63 chars (max DNS label length)
-  char mdnsName[64];
-  const size_t prefixLen = snprintf(mdnsName, sizeof(mdnsName), "meshcore_");
-  size_t pos = prefixLen;
-  for (size_t i = 0; nodeName[i] != '\0' && pos < sizeof(mdnsName) - 1; ++i) {
-    const char c = nodeName[i];
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-        (c >= '0' && c <= '9') || c == '-' || c == '_') {
-      mdnsName[pos++] = c;
-    }
-  }
-  mdnsName[pos] = '\0';
-
-  if (!MDNS.begin(mdnsName)) {
-    WIFI_DEBUG_PRINTLN("mDNS failed to start!");
-  } else {
-    MDNS.addService("meshcore", "tcp", TCP_PORT);
-    MDNS.addServiceTxt("meshcore", "tcp", "node-name", nodeName);
-    MDNS.addServiceTxt("meshcore", "tcp", "firmware-version", FIRMWARE_VERSION);
-    char protocol[12];
-    snprintf(protocol, sizeof(protocol), "%d", (int)FIRMWARE_VER_CODE);
-    MDNS.addServiceTxt("meshcore", "tcp", "protocol-version", (const char*)protocol);
-    MDNS.addServiceTxt("meshcore", "tcp", "build-date", __DATE__);
-    MDNS.addServiceTxt("meshcore", "tcp", "build-time", __TIME__);
-  }
+#if defined(HAS_ESP_MDNS) && !defined(FARSCAPE_WEB)
+  startMdns();
 #endif
 
 // add hardware serial interface
@@ -369,6 +382,16 @@ void loop() {
 #endif
   }
 
+#if defined(FARSCAPE_WEB)
+  static bool farscape_net_started = false;
+  if (!farscape_net_started && the_mesh.farscape.isNetworkUp()) {
+    farscape_net_started = true;
+    wifi_interface.begin(TCP_PORT);   // MeshCore apps can still connect over Wi-Fi
+  #ifdef HAS_ESP_MDNS
+    startMdns();
+  #endif
+  }
+#endif
 #ifdef ENABLE_WIFI_INTERFACE
   if (wifi_enabled) {
     // RP2040 has no WiFi event callbacks, so poll the link state instead
