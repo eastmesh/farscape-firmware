@@ -1,0 +1,1096 @@
+#include "EnvironmentSensorManager.h"
+
+#include <Wire.h>
+
+#if ENV_PIN_SDA && ENV_PIN_SCL
+#define TELEM_WIRE &Wire1  // Use Wire1 as the I2C bus for Environment Sensors
+#else
+#define TELEM_WIRE &Wire  // Use default I2C bus for Environment Sensors
+#endif
+
+// ============================================================
+// Sensor library includes and static driver instances
+// ============================================================
+
+#if ENV_INCLUDE_BME680_BSEC
+#ifndef TELEM_BME680_ADDRESS
+#define TELEM_BME680_ADDRESS 0x76
+#endif
+#define TELEM_BME680_SEALEVELPRESSURE_HPA (1013.25)
+#include <bsec.h>
+#include <Adafruit_LittleFS.h>
+#include <InternalFileSystem.h>
+static const uint8_t bsec_config_iaq[] = {
+#include "config/generic_33v_3s_28d/bsec_iaq.txt" // 3.3v, LP, 28 day background calibration window
+};
+static Bsec     bsec_iaq;
+static float    bsec_temperature     = 0;
+static float    bsec_humidity        = 0;
+static float    bsec_pressure_hpa    = 0;
+static float    bsec_iaq_val         = 0;
+static uint8_t  bsec_accuracy        = 0;
+static bool     bsec_active          = false;
+static bool     bsec_data_ready      = false;
+static bool     bsec_first_save_done = false;
+static uint32_t bsec_last_save_ms    = 0;
+#define BSEC_STATE_FILE "/bsec_state.bin"
+#define BSEC_SAVE_INTERVAL_MS (8UL * 60 * 60 * 1000) // 8 hour state-save interval
+#endif
+
+#ifdef ENV_INCLUDE_BME680
+#ifndef TELEM_BME680_ADDRESS
+#define TELEM_BME680_ADDRESS 0x76
+#endif
+#define TELEM_BME680_SEALEVELPRESSURE_HPA (1013.25)
+#include <Adafruit_BME680.h>
+static Adafruit_BME680 BME680(TELEM_WIRE);
+#endif
+
+#ifdef ENV_INCLUDE_BMP085
+#define TELEM_BMP085_SEALEVELPRESSURE_HPA (1013.25)
+#include <Adafruit_BMP085.h>
+static Adafruit_BMP085 BMP085;
+#endif
+
+#if ENV_INCLUDE_AHTX0
+#ifndef TELEM_AHTX_ADDRESS
+#define TELEM_AHTX_ADDRESS      0x38      // AHT10, AHT20 temperature and humidity sensor I2C address
+#endif
+#include <Adafruit_AHTX0.h>
+static Adafruit_AHTX0 AHTX0;
+#endif
+
+#if ENV_INCLUDE_BME280
+#ifndef TELEM_BME280_ADDRESS
+#define TELEM_BME280_ADDRESS    0x76      // BME280 environmental sensor I2C address
+#endif
+#define TELEM_BME280_SEALEVELPRESSURE_HPA (1013.25)    // Atmospheric pressure at sea level
+#ifndef TBEAM_SUPREME_SX1262
+#include <Adafruit_BME280.h>
+static Adafruit_BME280 BME280;
+#endif
+#endif
+
+#if ENV_INCLUDE_BMP280
+#ifndef TELEM_BMP280_ADDRESS
+#define TELEM_BMP280_ADDRESS    0x76      // BMP280 environmental sensor I2C address
+#endif
+#define TELEM_BMP280_SEALEVELPRESSURE_HPA (1013.25)    // Atmospheric pressure at sea level
+#include <Adafruit_BMP280.h>
+static Adafruit_BMP280 BMP280(TELEM_WIRE);
+#endif
+
+#if ENV_INCLUDE_SHTC3
+#include <Adafruit_SHTC3.h>
+static Adafruit_SHTC3 SHTC3;
+#endif
+
+#if ENV_INCLUDE_SHT4X
+#ifndef TELEM_SHT4X_ADDRESS
+#define TELEM_SHT4X_ADDRESS 0x44
+#endif
+#include <SensirionI2cSht4x.h>
+static SensirionI2cSht4x SHT4X;
+#endif
+
+#if ENV_INCLUDE_LPS22HB
+#include <Arduino_LPS22HB.h>
+LPS22HBClass LPS22HB(*TELEM_WIRE);
+#endif
+
+#if ENV_INCLUDE_INA3221
+#ifndef TELEM_INA3221_ADDRESS
+#define TELEM_INA3221_ADDRESS     0x42    // INA3221 3 channel current sensor I2C address
+#endif
+#ifndef TELEM_INA3221_SHUNT_VALUE
+#define TELEM_INA3221_SHUNT_VALUE 0.100 // most variants will have a 0.1 ohm shunts
+#endif
+#ifndef TELEM_INA3221_NUM_CHANNELS
+#define TELEM_INA3221_NUM_CHANNELS 3
+#endif
+#include <Adafruit_INA3221.h>
+static Adafruit_INA3221 INA3221;
+#endif
+
+#if ENV_INCLUDE_INA219
+#ifndef TELEM_INA219_ADDRESS
+#define TELEM_INA219_ADDRESS    0x40      // INA219 single channel current sensor I2C address
+#endif
+#include <Adafruit_INA219.h>
+static Adafruit_INA219 INA219(TELEM_INA219_ADDRESS);
+#endif
+
+#if ENV_INCLUDE_INA260
+#ifndef TELEM_INA260_ADDRESS
+#define TELEM_INA260_ADDRESS    0x41      // INA260 single channel current sensor I2C address
+#endif
+#include <Adafruit_INA260.h>
+static Adafruit_INA260 INA260;
+#endif
+
+#if ENV_INCLUDE_INA226
+#ifndef TELEM_INA226_ADDRESS
+#define TELEM_INA226_ADDRESS     0x44
+#endif
+#define TELEM_INA226_SHUNT_VALUE 0.100
+#define TELEM_INA226_MAX_AMP     0.8
+#include <INA226.h>
+static INA226 INA226(TELEM_INA226_ADDRESS, TELEM_WIRE);
+#endif
+
+#if ENV_INCLUDE_MLX90614
+#ifndef TELEM_MLX90614_ADDRESS
+#define TELEM_MLX90614_ADDRESS 0x5A      // MLX90614 IR temperature sensor I2C address
+#endif
+#include <Adafruit_MLX90614.h>
+static Adafruit_MLX90614 MLX90614;
+#endif
+
+#if ENV_INCLUDE_VL53L0X
+#ifndef TELEM_VL53L0X_ADDRESS
+#define TELEM_VL53L0X_ADDRESS 0x29      // VL53L0X time-of-flight distance sensor I2C address
+#endif
+#include <Adafruit_VL53L0X.h>
+static Adafruit_VL53L0X VL53L0X;
+#endif
+
+#if ENV_INCLUDE_RAK12035
+#ifndef TELEM_RAK12035_ADDRESS
+#define TELEM_RAK12035_ADDRESS 0x20      // RAK12035 Soil Moisture sensor I2C address
+#endif
+#include "RAK12035_SoilMoisture.h"
+static RAK12035_SoilMoisture RAK12035;
+#endif
+
+// ============================================================
+// I2C sensor probe
+// Probes only the compiled-in sensor addresses.
+// This runs before any sensor library is touched, so a missing
+// or misbehaving device cannot stall or crash the boot sequence.
+// ============================================================
+
+static bool probeI2CAddress(TwoWire* wire, uint8_t addr) {
+  if (wire == nullptr) {
+    return false;
+  }
+#if defined(ESP32)
+  wire->setTimeOut(20);
+#endif
+  wire->beginTransmission(addr);
+  return wire->endTransmission() == 0;
+}
+
+static bool readI2CRegister8(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t* value) {
+  if (wire == nullptr || value == nullptr) {
+    return false;
+  }
+  wire->beginTransmission(addr);
+  wire->write(reg);
+  if (wire->endTransmission(true) != 0) {
+    return false;
+  }
+  if (wire->requestFrom((uint8_t)addr, (uint8_t)1) != 1) {
+    return false;
+  }
+  *value = wire->read();
+  return true;
+}
+
+static bool readI2CBuffer(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t* buffer, size_t len) {
+  if (wire == nullptr || buffer == nullptr || len == 0) {
+    return false;
+  }
+  wire->beginTransmission(addr);
+  wire->write(reg);
+  if (wire->endTransmission(true) != 0) {
+    return false;
+  }
+  if (wire->requestFrom((uint8_t)addr, (uint8_t)len) != len) {
+    return false;
+  }
+  for (size_t i = 0; i < len; i++) {
+    buffer[i] = wire->read();
+  }
+  return true;
+}
+
+static bool writeI2CRegister8(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t value) {
+  if (wire == nullptr) {
+    return false;
+  }
+  wire->beginTransmission(addr);
+  wire->write(reg);
+  wire->write(value);
+  return wire->endTransmission(true) == 0;
+}
+
+#if defined(TBEAM_SUPREME_SX1262) && ENV_INCLUDE_BME280
+static void recoverBME280I2CBus(TwoWire* wire) {
+  if (wire == nullptr) {
+    return;
+  }
+#if defined(ESP32) && defined(PIN_BOARD_SDA) && defined(PIN_BOARD_SCL)
+  if (wire == &Wire) {
+    Wire.end();
+    delay(5);
+    Wire.begin(PIN_BOARD_SDA, PIN_BOARD_SCL);
+    Wire.setClock(100000);
+    delay(5);
+  }
+#endif
+}
+
+static bool readI2CRegister8WithRetry(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t* value) {
+  for (uint8_t attempt = 0; attempt < 20; attempt++) {
+    if (readI2CRegister8(wire, addr, reg, value)) {
+      return true;
+    }
+    if (attempt == 4) {
+      recoverBME280I2CBus(wire);
+    }
+    delay(5);
+  }
+  MESH_DEBUG_PRINTLN("BME280 read reg 0x%02X failed", reg);
+  return false;
+}
+
+static bool readI2CBufferWithRetry(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t* buffer, size_t len) {
+  for (uint8_t attempt = 0; attempt < 20; attempt++) {
+    if (readI2CBuffer(wire, addr, reg, buffer, len)) {
+      return true;
+    }
+    if (attempt == 4) {
+      recoverBME280I2CBus(wire);
+    }
+    delay(5);
+  }
+  MESH_DEBUG_PRINTLN("BME280 read buffer reg 0x%02X len=%u failed", reg, (unsigned)len);
+  return false;
+}
+
+static bool writeI2CRegister8WithRetry(TwoWire* wire, uint8_t addr, uint8_t reg, uint8_t value) {
+  if (wire == nullptr) {
+    return false;
+  }
+  uint8_t last_error = 0xFF;
+  for (uint8_t attempt = 0; attempt < 20; attempt++) {
+    wire->beginTransmission(addr);
+    wire->write(reg);
+    wire->write(value);
+    last_error = wire->endTransmission(true);
+    if (last_error == 0) {
+      return true;
+    }
+    if (attempt == 4) {
+      recoverBME280I2CBus(wire);
+    }
+    delay(5);
+  }
+  MESH_DEBUG_PRINTLN("BME280 write reg 0x%02X failed err=%u", reg, last_error);
+  return false;
+}
+#endif
+
+uint8_t boardDetectedI2CSensorAddress(const char* name) __attribute__((weak));
+uint8_t boardDetectedI2CSensorAddress(const char* name) {
+  (void)name;
+  return 0;
+}
+
+// ============================================================
+// Per-sensor init and query functions
+//
+// init(wire, address) — called only when the address was seen
+//   on the bus. Returns 0 on failure, or the number of
+//   telemetry channels the sensor will consume (1 for all
+//   single-output sensors; INA3221 returns one per enabled
+//   hardware channel; MLX90614 and RAK12035+calibration
+//   return 2).
+//
+// query(channel, sub_channel, lpp) — called once per active
+//   sensor entry during querySensors(). sub_channel is always
+//   0 for single-output sensors.
+// ============================================================
+
+#if ENV_INCLUDE_AHTX0
+static uint8_t init_ahtx0(TwoWire* wire, uint8_t addr) {
+  return AHTX0.begin(wire, 0, addr) ? 1 : 0;
+}
+static void query_ahtx0(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  sensors_event_t humidity, temp;
+  AHTX0.getEvent(&humidity, &temp);
+  lpp.addTemperature(ch, temp.temperature);
+  lpp.addRelativeHumidity(ch, humidity.relative_humidity);
+}
+#endif
+
+#ifdef ENV_INCLUDE_BME680
+static uint8_t init_bme680(TwoWire*, uint8_t addr) {
+  // Wire was set in the static constructor; begin() takes address only.
+  return BME680.begin(addr) ? 1 : 0;
+}
+static void query_bme680(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  if (BME680.performReading()) {
+    lpp.addTemperature(ch, BME680.temperature);
+    lpp.addRelativeHumidity(ch, BME680.humidity);
+    const float pressure_hpa = BME680.pressure / 100.0f;
+    lpp.addBarometricPressure(ch, pressure_hpa);
+    lpp.addAltitude(ch, 44330.0f * (1.0f - powf(pressure_hpa / (float)TELEM_BME680_SEALEVELPRESSURE_HPA, 0.1903f)));
+    lpp.addGenericSensor(ch, BME680.gas_resistance);
+  }
+}
+#endif
+
+#if ENV_INCLUDE_BME280
+#ifdef TBEAM_SUPREME_SX1262
+struct BME280Calibration {
+  uint16_t dig_T1;
+  int16_t dig_T2;
+  int16_t dig_T3;
+  uint16_t dig_P1;
+  int16_t dig_P2;
+  int16_t dig_P3;
+  int16_t dig_P4;
+  int16_t dig_P5;
+  int16_t dig_P6;
+  int16_t dig_P7;
+  int16_t dig_P8;
+  int16_t dig_P9;
+  uint8_t dig_H1;
+  int16_t dig_H2;
+  uint8_t dig_H3;
+  int16_t dig_H4;
+  int16_t dig_H5;
+  int8_t dig_H6;
+};
+
+static BME280Calibration BME280Cal;
+static TwoWire* BME280Wire = nullptr;
+static uint8_t BME280Address = 0;
+static int32_t BME280TFine = 0;
+
+static uint16_t u16le(const uint8_t* p) {
+  return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+static int16_t s16le(const uint8_t* p) {
+  return (int16_t)u16le(p);
+}
+
+static bool read_bme280_calibration(TwoWire* wire, uint8_t addr) {
+  uint8_t calib1[26] = {};
+  uint8_t calib2[7] = {};
+  if (!readI2CBufferWithRetry(wire, addr, 0x88, calib1, sizeof(calib1)) ||
+      !readI2CBufferWithRetry(wire, addr, 0xE1, calib2, sizeof(calib2))) {
+    return false;
+  }
+
+  BME280Cal.dig_T1 = u16le(&calib1[0]);
+  BME280Cal.dig_T2 = s16le(&calib1[2]);
+  BME280Cal.dig_T3 = s16le(&calib1[4]);
+  BME280Cal.dig_P1 = u16le(&calib1[6]);
+  BME280Cal.dig_P2 = s16le(&calib1[8]);
+  BME280Cal.dig_P3 = s16le(&calib1[10]);
+  BME280Cal.dig_P4 = s16le(&calib1[12]);
+  BME280Cal.dig_P5 = s16le(&calib1[14]);
+  BME280Cal.dig_P6 = s16le(&calib1[16]);
+  BME280Cal.dig_P7 = s16le(&calib1[18]);
+  BME280Cal.dig_P8 = s16le(&calib1[20]);
+  BME280Cal.dig_P9 = s16le(&calib1[22]);
+  BME280Cal.dig_H1 = calib1[25];
+  BME280Cal.dig_H2 = s16le(&calib2[0]);
+  BME280Cal.dig_H3 = calib2[2];
+  BME280Cal.dig_H4 = ((int16_t)((int8_t)calib2[3]) << 4) | (calib2[4] & 0x0F);
+  BME280Cal.dig_H5 = ((int16_t)((int8_t)calib2[5]) << 4) | (calib2[4] >> 4);
+  BME280Cal.dig_H6 = (int8_t)calib2[6];
+  return BME280Cal.dig_T1 != 0 && BME280Cal.dig_P1 != 0;
+}
+
+static float compensate_bme280_temperature(int32_t adc_T) {
+  int32_t var1 = ((((adc_T >> 3) - ((int32_t)BME280Cal.dig_T1 << 1))) * ((int32_t)BME280Cal.dig_T2)) >> 11;
+  int32_t var2 = (((((adc_T >> 4) - ((int32_t)BME280Cal.dig_T1)) * ((adc_T >> 4) - ((int32_t)BME280Cal.dig_T1))) >> 12) *
+                  ((int32_t)BME280Cal.dig_T3)) >> 14;
+  BME280TFine = var1 + var2;
+  return ((BME280TFine * 5 + 128) >> 8) / 100.0f;
+}
+
+static float compensate_bme280_pressure(int32_t adc_P) {
+  int64_t var1 = ((int64_t)BME280TFine) - 128000;
+  int64_t var2 = var1 * var1 * (int64_t)BME280Cal.dig_P6;
+  var2 = var2 + ((var1 * (int64_t)BME280Cal.dig_P5) << 17);
+  var2 = var2 + (((int64_t)BME280Cal.dig_P4) << 35);
+  var1 = ((var1 * var1 * (int64_t)BME280Cal.dig_P3) >> 8) + ((var1 * (int64_t)BME280Cal.dig_P2) << 12);
+  var1 = (((((int64_t)1) << 47) + var1)) * ((int64_t)BME280Cal.dig_P1) >> 33;
+  if (var1 == 0) {
+    return NAN;
+  }
+  int64_t p = 1048576 - adc_P;
+  p = (((p << 31) - var2) * 3125) / var1;
+  var1 = (((int64_t)BME280Cal.dig_P9) * (p >> 13) * (p >> 13)) >> 25;
+  var2 = (((int64_t)BME280Cal.dig_P8) * p) >> 19;
+  p = ((p + var1 + var2) >> 8) + (((int64_t)BME280Cal.dig_P7) << 4);
+  return (float)p / 256.0f;
+}
+
+static float compensate_bme280_humidity(int32_t adc_H) {
+  int32_t v_x1_u32r = BME280TFine - 76800;
+  v_x1_u32r = (((((adc_H << 14) - (((int32_t)BME280Cal.dig_H4) << 20) -
+                  (((int32_t)BME280Cal.dig_H5) * v_x1_u32r)) + 16384) >> 15) *
+                (((((((v_x1_u32r * ((int32_t)BME280Cal.dig_H6)) >> 10) *
+                     (((v_x1_u32r * ((int32_t)BME280Cal.dig_H3)) >> 11) + 32768)) >> 10) + 2097152) *
+                   ((int32_t)BME280Cal.dig_H2) + 8192) >> 14));
+  v_x1_u32r = v_x1_u32r - (((((v_x1_u32r >> 15) * (v_x1_u32r >> 15)) >> 7) * ((int32_t)BME280Cal.dig_H1)) >> 4);
+  v_x1_u32r = v_x1_u32r < 0 ? 0 : v_x1_u32r;
+  v_x1_u32r = v_x1_u32r > 419430400 ? 419430400 : v_x1_u32r;
+  return (v_x1_u32r >> 12) / 1024.0f;
+}
+
+static uint8_t init_bme280(TwoWire* wire, uint8_t addr) {
+  uint8_t chip_id = 0;
+  const bool chip_id_ok = readI2CRegister8WithRetry(wire, addr, 0xD0, &chip_id);
+  if (!chip_id_ok || chip_id != 0x60) {
+    MESH_DEBUG_PRINTLN("BME280 init failed chip ID 0x%02X", chip_id);
+    return 0;
+  }
+  if (!read_bme280_calibration(wire, addr)) {
+    MESH_DEBUG_PRINTLN("BME280 init failed calibration read");
+    return 0;
+  }
+  BME280Wire = wire;
+  BME280Address = addr;
+  writeI2CRegister8(wire, addr, 0xF2, 0x01); // humidity oversampling x1
+  writeI2CRegister8(wire, addr, 0xF5, 0x00); // filter off, standby 0.5 ms
+  return 1;
+}
+
+static void query_bme280(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  if (BME280Wire == nullptr || BME280Address == 0) {
+    return;
+  }
+  recoverBME280I2CBus(BME280Wire);
+  if (!writeI2CRegister8WithRetry(BME280Wire, BME280Address, 0xF2, 0x01) ||
+      !writeI2CRegister8WithRetry(BME280Wire, BME280Address, 0xF4, 0x25)) { // temp/pressure x1, forced mode
+    MESH_DEBUG_PRINTLN("BME280 query failed to start forced measurement");
+    return;
+  }
+
+  uint8_t status = 0;
+  bool measurement_done = false;
+  for (uint8_t attempt = 0; attempt < 20; attempt++) {
+    if (!readI2CRegister8WithRetry(BME280Wire, BME280Address, 0xF3, &status)) {
+      MESH_DEBUG_PRINTLN("BME280 query failed status read");
+      return;
+    }
+    if ((status & 0x08) == 0) {
+      measurement_done = true;
+      break;
+    }
+    delay(2);
+  }
+  if (!measurement_done) {
+    MESH_DEBUG_PRINTLN("BME280 query timed out waiting for measurement");
+    return;
+  }
+
+  uint8_t data[8] = {};
+  if (!readI2CBufferWithRetry(BME280Wire, BME280Address, 0xF7, data, sizeof(data))) {
+    MESH_DEBUG_PRINTLN("BME280 query failed data read");
+    return;
+  }
+  const int32_t adc_P = ((int32_t)data[0] << 12) | ((int32_t)data[1] << 4) | (data[2] >> 4);
+  const int32_t adc_T = ((int32_t)data[3] << 12) | ((int32_t)data[4] << 4) | (data[5] >> 4);
+  const int32_t adc_H = ((int32_t)data[6] << 8) | data[7];
+  if (adc_P == 0 || adc_T == 0) {
+    MESH_DEBUG_PRINTLN("BME280 query returned invalid raw sample p=%ld t=%ld h=%ld",
+                       (long)adc_P,
+                       (long)adc_T,
+                       (long)adc_H);
+    return;
+  }
+  const float temperature = compensate_bme280_temperature(adc_T);
+  const float pressure_pa = compensate_bme280_pressure(adc_P);
+  const float humidity = compensate_bme280_humidity(adc_H);
+  if (pressure_pa <= 0.0f) {
+    MESH_DEBUG_PRINTLN("BME280 query returned invalid pressure %.2f", pressure_pa);
+    return;
+  }
+  MESH_DEBUG_PRINTLN("BME280 sample temp=%.2f humidity=%.2f pressure=%.2f",
+                     temperature,
+                     humidity,
+                     pressure_pa / 100.0f);
+  lpp.addTemperature(ch, temperature);
+  lpp.addRelativeHumidity(ch, humidity);
+  lpp.addBarometricPressure(ch, pressure_pa / 100.0f);
+  lpp.addAltitude(ch, 44330.0f * (1.0f - powf((pressure_pa / 100.0f) / (float)TELEM_BME280_SEALEVELPRESSURE_HPA, 0.1903f)));
+}
+#else
+static uint8_t init_bme280(TwoWire* wire, uint8_t addr) {
+  if (!BME280.begin(addr, wire)) {
+    return 0;
+  }
+  BME280.setSampling(Adafruit_BME280::MODE_FORCED,
+                     Adafruit_BME280::SAMPLING_X1,
+                     Adafruit_BME280::SAMPLING_X1,
+                     Adafruit_BME280::SAMPLING_X1,
+                     Adafruit_BME280::FILTER_OFF,
+                     Adafruit_BME280::STANDBY_MS_1000);
+  return 1;
+}
+static void query_bme280(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  if (BME280.takeForcedMeasurement()) {
+    lpp.addTemperature(ch, BME280.readTemperature());
+    lpp.addRelativeHumidity(ch, BME280.readHumidity());
+    lpp.addBarometricPressure(ch, BME280.readPressure() / 100);
+    lpp.addAltitude(ch, BME280.readAltitude(TELEM_BME280_SEALEVELPRESSURE_HPA));
+  }
+}
+#endif
+#endif
+
+#if ENV_INCLUDE_BMP280
+static uint8_t init_bmp280(TwoWire*, uint8_t addr) {
+  // BMP280 static instance was constructed with TELEM_WIRE; begin() uses it.
+  return BMP280.begin(addr) ? 1 : 0;
+}
+static void query_bmp280(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addTemperature(ch, BMP280.readTemperature());
+  lpp.addBarometricPressure(ch, BMP280.readPressure() / 100);
+  lpp.addAltitude(ch, BMP280.readAltitude(TELEM_BMP280_SEALEVELPRESSURE_HPA));
+}
+#endif
+
+#if ENV_INCLUDE_SHTC3
+static uint8_t init_shtc3(TwoWire* wire, uint8_t) {
+  // Adafruit_SHTC3::begin() does not accept an address (fixed at 0x70).
+  return SHTC3.begin(wire) ? 1 : 0;
+}
+static void query_shtc3(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  sensors_event_t humidity, temp;
+  SHTC3.getEvent(&humidity, &temp);
+  lpp.addTemperature(ch, temp.temperature);
+  lpp.addRelativeHumidity(ch, humidity.relative_humidity);
+}
+#endif
+
+#if ENV_INCLUDE_SHT4X
+static uint8_t init_sht4x(TwoWire* wire, uint8_t addr) {
+  // SensirionI2cSht4x::begin() does not probe the hardware; use serialNumber()
+  // as the actual presence check since it performs a real I2C transaction.
+  SHT4X.begin(*wire, addr);
+  uint32_t serial = 0;
+  return (SHT4X.serialNumber(serial) == 0) ? 1 : 0;
+}
+static void query_sht4x(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  float temperature, humidity;
+  if (SHT4X.measureLowestPrecision(temperature, humidity) == 0) {
+    lpp.addTemperature(ch, temperature);
+    lpp.addRelativeHumidity(ch, humidity);
+  }
+}
+#endif
+
+#if ENV_INCLUDE_LPS22HB
+static uint8_t init_lps22hb(TwoWire*, uint8_t) {
+  // LPS22HBClass is constructed with the wire reference; begin() uses it.
+  return LPS22HB.begin() ? 1 : 0;
+}
+static void query_lps22hb(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addTemperature(ch, LPS22HB.readTemperature());
+  lpp.addBarometricPressure(ch, LPS22HB.readPressure() * 10); // convert kPa to hPa
+}
+#endif
+
+#if ENV_INCLUDE_INA3221
+static uint8_t init_ina3221(TwoWire* wire, uint8_t addr) {
+  if (!INA3221.begin(addr, wire)) return 0;
+  for (int i = 0; i < TELEM_INA3221_NUM_CHANNELS; i++) {
+    INA3221.setShuntResistance(i, TELEM_INA3221_SHUNT_VALUE);
+  }
+  // Each enabled hardware channel becomes its own telemetry channel.
+  uint8_t enabled = 0;
+  for (int i = 0; i < TELEM_INA3221_NUM_CHANNELS; i++) {
+    if (INA3221.isChannelEnabled(i)) enabled++;
+  }
+  return enabled > 0 ? enabled : 1;
+}
+static void query_ina3221(uint8_t ch, uint8_t sub_ch, CayenneLPP& lpp) {
+  // sub_ch is the index of the nth enabled hardware channel.
+  uint8_t seen = 0;
+  for (int i = 0; i < TELEM_INA3221_NUM_CHANNELS; i++) {
+    if (INA3221.isChannelEnabled(i)) {
+      if (seen == sub_ch) {
+        float v = INA3221.getBusVoltage(i);
+        float c = INA3221.getCurrentAmps(i);
+        lpp.addVoltage(ch, v);
+        lpp.addCurrent(ch, c);
+        lpp.addPower(ch, v * c);
+        return;
+      }
+      seen++;
+    }
+  }
+}
+#endif
+
+#if ENV_INCLUDE_INA219
+static Adafruit_INA219 INA219_ALT((TELEM_INA219_ADDRESS == 0x40) ? 0x41 : 0x40);
+static Adafruit_INA219* active_ina219 = &INA219;
+
+static uint8_t init_ina219(TwoWire* wire, uint8_t addr) {
+  active_ina219 = (addr == TELEM_INA219_ADDRESS) ? &INA219 : &INA219_ALT;
+  return active_ina219->begin(wire) ? 1 : 0;
+}
+static void query_ina219(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addVoltage(ch, active_ina219->getBusVoltage_V());
+  lpp.addCurrent(ch, active_ina219->getCurrent_mA() / 1000.0f);
+  lpp.addPower(ch, active_ina219->getPower_mW() / 1000.0f);
+}
+#endif
+
+#if ENV_INCLUDE_INA260
+static uint8_t init_ina260(TwoWire* wire, uint8_t addr) {
+  return INA260.begin(addr, wire) ? 1 : 0;
+}
+static void query_ina260(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addVoltage(ch, INA260.readBusVoltage() / 1000.0f);
+  lpp.addCurrent(ch, INA260.readCurrent() / 1000.0f);
+  lpp.addPower(ch, INA260.readPower() / 1000.0f);
+}
+#endif
+
+#if ENV_INCLUDE_INA226
+static uint8_t init_ina226(TwoWire*, uint8_t) {
+  // INA226 static instance was constructed with address and wire.
+  if (!INA226.begin()) return 0;
+  INA226.setMaxCurrentShunt(TELEM_INA226_MAX_AMP, TELEM_INA226_SHUNT_VALUE);
+  return 1;
+}
+static void query_ina226(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addVoltage(ch, INA226.getBusVoltage());
+  lpp.addCurrent(ch, INA226.getCurrent_mA() / 1000.0f);
+  lpp.addPower(ch, INA226.getPower_mW() / 1000.0f);
+}
+#endif
+
+#if ENV_INCLUDE_MLX90614
+static uint8_t init_mlx90614(TwoWire* wire, uint8_t addr) {
+  return MLX90614.begin(addr, wire) ? 2 : 0;  // 2 channels: object temp, ambient temp
+}
+static void query_mlx90614(uint8_t ch, uint8_t sub_ch, CayenneLPP& lpp) {
+  if (sub_ch == 0)
+    lpp.addTemperature(ch, MLX90614.readObjectTempC());
+  else
+    lpp.addTemperature(ch, MLX90614.readAmbientTempC());
+}
+#endif
+
+#if ENV_INCLUDE_VL53L0X
+static uint8_t init_vl53l0x(TwoWire* wire, uint8_t addr) {
+  return VL53L0X.begin(addr, false, wire) ? 1 : 0;
+}
+static void query_vl53l0x(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  VL53L0X_RangingMeasurementData_t measure;
+  VL53L0X.rangingTest(&measure, false);
+  lpp.addDistance(ch, measure.RangeStatus != 4 ? measure.RangeMilliMeter / 1000.0f : 0.0f);
+}
+#endif
+
+#ifdef ENV_INCLUDE_BMP085
+static uint8_t init_bmp085(TwoWire* wire, uint8_t) {
+  return BMP085.begin(0, wire) ? 1 : 0;  // mode 0 = ULTRALOWPOWER
+}
+static void query_bmp085(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  lpp.addTemperature(ch, BMP085.readTemperature());
+  lpp.addBarometricPressure(ch, BMP085.readPressure() / 100);
+  lpp.addAltitude(ch, BMP085.readAltitude(TELEM_BMP085_SEALEVELPRESSURE_HPA * 100));
+}
+#endif
+
+#if ENV_INCLUDE_RAK12035
+static uint8_t init_rak12035(TwoWire* wire, uint8_t addr) {
+  // RAK12035 requires setup() before begin().
+  RAK12035.setup(*wire);
+  if (!RAK12035.begin(addr)) return 0;
+#ifdef ENABLE_RAK12035_CALIBRATION
+  return 2;  // moisture channel + calibration channel
+#else
+  return 1;
+#endif
+}
+static void query_rak12035(uint8_t ch, uint8_t sub_ch, CayenneLPP& lpp) {
+  if (sub_ch == 0) {
+    lpp.addTemperature(ch, RAK12035.get_sensor_temperature());
+    lpp.addPercentage(ch, RAK12035.get_sensor_moisture());
+  } else {
+#ifdef ENABLE_RAK12035_CALIBRATION
+    float cap = RAK12035.get_sensor_capacitance();
+    float wet = RAK12035.get_humidity_full();
+    float dry = RAK12035.get_humidity_zero();
+    lpp.addFrequency(ch, cap);
+    lpp.addTemperature(ch, wet);
+    lpp.addPower(ch, dry);
+    if (cap > dry) RAK12035.set_humidity_zero(cap);
+    if (cap < wet) RAK12035.set_humidity_full(cap);
+#endif
+  }
+}
+#endif
+
+#if ENV_INCLUDE_BME680_BSEC
+static void bsec_load_state() {
+  using namespace Adafruit_LittleFS_Namespace;
+  File f = InternalFS.open(BSEC_STATE_FILE, FILE_O_READ);
+  if (!f) return;
+  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE];
+  f.read(state, BSEC_MAX_STATE_BLOB_SIZE);
+  f.close();
+  bsec_iaq.setState(state);
+}
+
+static void bsec_save_state() {
+  using namespace Adafruit_LittleFS_Namespace;
+  uint8_t state[BSEC_MAX_STATE_BLOB_SIZE];
+  bsec_iaq.getState(state);
+  InternalFS.remove(BSEC_STATE_FILE);
+  File f = InternalFS.open(BSEC_STATE_FILE, FILE_O_WRITE);
+  if (!f) return;
+  f.write(state, BSEC_MAX_STATE_BLOB_SIZE);
+  f.close();
+}
+
+static uint8_t init_bme680_bsec(TwoWire* wire, uint8_t addr) {
+  bsec_iaq.begin(addr, *wire);
+  if (bsec_iaq.bsecStatus != BSEC_OK) return 0;
+
+  bsec_iaq.setConfig(bsec_config_iaq);
+  if (bsec_iaq.bsecStatus != BSEC_OK) return 0;
+
+  bsec_virtual_sensor_t outputs[] = {
+    BSEC_OUTPUT_IAQ,
+    BSEC_OUTPUT_SENSOR_HEAT_COMPENSATED_TEMPERATURE,
+    BSEC_OUTPUT_SENSOR_HEAT_COMPENSATED_HUMIDITY,
+    BSEC_OUTPUT_RAW_PRESSURE,
+    BSEC_OUTPUT_STABILIZATION_STATUS,
+    BSEC_OUTPUT_RUN_IN_STATUS,
+  };
+  bsec_iaq.updateSubscription(outputs, 6, BSEC_SAMPLE_RATE_LP);
+  if (bsec_iaq.bsecStatus != BSEC_OK) return 0;
+
+  bsec_load_state();
+  bsec_active = true;
+  return 1;
+}
+
+static void query_bme680_bsec(uint8_t ch, uint8_t, CayenneLPP& lpp) {
+  if (!bsec_data_ready) return;
+  lpp.addTemperature(ch, bsec_temperature);
+  lpp.addRelativeHumidity(ch, bsec_humidity);
+  lpp.addBarometricPressure(ch, bsec_pressure_hpa);
+  lpp.addAltitude(ch, 44330.0f * (1.0f - powf(bsec_pressure_hpa / (float)TELEM_BME680_SEALEVELPRESSURE_HPA, 0.1903f)));
+  lpp.addGenericSensor(ch, (uint16_t)bsec_iaq_val);
+  lpp.addAnalogInput(ch, (float)bsec_accuracy);
+}
+#endif
+
+// ============================================================
+// Sensor descriptor table
+//
+// Each entry maps an I2C address to a sensor's init and query
+// functions. Only entries whose ENV_INCLUDE_* guard is defined
+// are compiled in. The sentinel at the end keeps the array
+// non-empty regardless of which sensors are enabled.
+//
+// Bosch BMP/BME SDO selects 0x76 or 0x77; probe both.
+//
+// Ordering here determines channel assignment at runtime:
+// the first detected+initialized sensor gets channel 2, the
+// next gets channel 3, and so on.
+// ============================================================
+
+struct SensorDef {
+  uint8_t     address;
+  const char* name;
+  uint8_t   (*init)(TwoWire* wire, uint8_t address);
+  void      (*query)(uint8_t channel, uint8_t sub_channel, CayenneLPP& telemetry);
+};
+
+#define TELEM_BOSCH_ALT_ADDR(addr) ((uint8_t)((addr) == 0x76 ? 0x77 : 0x76))
+#define TELEM_INA219_ALT_ADDR(addr) ((uint8_t)((addr) == 0x40 ? 0x41 : 0x40))
+
+static const SensorDef SENSOR_TABLE[] = {
+#if ENV_INCLUDE_AHTX0
+  { TELEM_AHTX_ADDRESS,    "AHT10/AHT20", init_ahtx0,    query_ahtx0    },
+#endif
+#ifdef ENV_INCLUDE_BME680
+  { TELEM_BME680_ADDRESS,                       "BME680",       init_bme680,      query_bme680      },
+  { TELEM_BOSCH_ALT_ADDR(TELEM_BME680_ADDRESS), "BME680",       init_bme680,      query_bme680      },
+#endif
+#if ENV_INCLUDE_BME680_BSEC
+  { TELEM_BME680_ADDRESS,                       "BME680+BSEC",  init_bme680_bsec, query_bme680_bsec },
+  { TELEM_BOSCH_ALT_ADDR(TELEM_BME680_ADDRESS), "BME680+BSEC",  init_bme680_bsec, query_bme680_bsec },
+#endif
+#if ENV_INCLUDE_BME280
+  { TELEM_BME280_ADDRESS,                       "BME280",       init_bme280,      query_bme280      },
+  { TELEM_BOSCH_ALT_ADDR(TELEM_BME280_ADDRESS), "BME280",       init_bme280,      query_bme280      },
+#endif
+#if ENV_INCLUDE_BMP280
+  { TELEM_BMP280_ADDRESS,                       "BMP280",       init_bmp280,      query_bmp280      },
+  { TELEM_BOSCH_ALT_ADDR(TELEM_BMP280_ADDRESS), "BMP280",       init_bmp280,      query_bmp280      },
+#endif
+#if ENV_INCLUDE_SHTC3
+  { 0x70,                  "SHTC3",        init_shtc3,    query_shtc3    },
+#endif
+#if ENV_INCLUDE_SHT4X
+  { TELEM_SHT4X_ADDRESS,   "SHT4X",        init_sht4x,    query_sht4x    },
+#endif
+#if ENV_INCLUDE_LPS22HB
+  { 0x5C,                  "LPS22HB",      init_lps22hb,  query_lps22hb  },
+#endif
+#if ENV_INCLUDE_INA3221
+  { TELEM_INA3221_ADDRESS, "INA3221",      init_ina3221,  query_ina3221  },
+#endif
+#if ENV_INCLUDE_INA219
+  { TELEM_INA219_ADDRESS,  "INA219",       init_ina219,   query_ina219   },
+  { TELEM_INA219_ALT_ADDR(TELEM_INA219_ADDRESS), "INA219", init_ina219, query_ina219 },
+#endif
+#if ENV_INCLUDE_INA260
+  { TELEM_INA260_ADDRESS,  "INA260",       init_ina260,   query_ina260   },
+#endif
+#if ENV_INCLUDE_INA226
+  { TELEM_INA226_ADDRESS,  "INA226",       init_ina226,   query_ina226   },
+#endif
+#if ENV_INCLUDE_MLX90614
+  { TELEM_MLX90614_ADDRESS,"MLX90614",     init_mlx90614, query_mlx90614 },
+#endif
+#if ENV_INCLUDE_VL53L0X
+  { TELEM_VL53L0X_ADDRESS, "VL53L0X",      init_vl53l0x,  query_vl53l0x  },
+#endif
+#ifdef ENV_INCLUDE_BMP085
+  { 0x77,                  "BMP085",       init_bmp085,   query_bmp085   },
+#endif
+#if ENV_INCLUDE_RAK12035
+  { TELEM_RAK12035_ADDRESS,"RAK12035",     init_rak12035, query_rak12035 },
+#endif
+  { 0, nullptr, nullptr, nullptr }  // sentinel — keeps the array non-empty
+};
+
+#undef TELEM_BOSCH_ALT_ADDR
+#undef TELEM_INA219_ALT_ADDR
+
+static const size_t SENSOR_TABLE_SIZE = (sizeof(SENSOR_TABLE) / sizeof(SENSOR_TABLE[0])) - 1;
+
+// ============================================================
+// begin() — scan the I2C bus, then initialize only what was
+// found. A sensor whose address does not ACK during the scan
+// is never touched by a library call, preventing hangs or
+// crashes caused by absent or misbehaving hardware.
+// ============================================================
+
+bool EnvironmentSensorManager::begin() {
+  #if ENV_INCLUDE_GPS
+  initBasicGPS();
+  #endif
+
+  #if ENV_PIN_SDA && ENV_PIN_SCL
+    #ifdef NRF52_PLATFORM
+  Wire1.setPins(ENV_PIN_SDA, ENV_PIN_SCL);
+  Wire1.setClock(100000);
+  Wire1.begin();
+    #else
+  Wire1.begin(ENV_PIN_SDA, ENV_PIN_SCL, 100000);
+    #endif
+  MESH_DEBUG_PRINTLN("Second I2C initialized on pins SDA: %d SCL: %d", ENV_PIN_SDA, ENV_PIN_SCL);
+  #elif defined(ESP32) && defined(PIN_BOARD_SDA) && defined(PIN_BOARD_SCL)
+  Wire.setClock(100000);
+  MESH_DEBUG_PRINTLN("I2C using board pins SDA: %d SCL: %d", PIN_BOARD_SDA, PIN_BOARD_SCL);
+  #endif
+
+  // Addresses already claimed by an initialized sensor; later entries must not re-claim them.
+  bool claimed[128] = {};
+
+  // Walk the sensor table and initialize only detected devices.
+  _active_sensor_count = 0;
+  for (size_t i = 0; i < SENSOR_TABLE_SIZE && _active_sensor_count < MAX_ACTIVE_SENSORS; i++) {
+    const SensorDef& def = SENSOR_TABLE[i];
+    // One static driver instance per type: an alternate address is a fallback, not a second device.
+    bool already_active = false;
+    for (int j = 0; j < _active_sensor_count; j++) {
+      if (_active_sensors[j].query == def.query) { already_active = true; break; }
+    }
+    if (already_active) continue;
+    uint8_t address = def.address;
+    const uint8_t board_detected_address = boardDetectedI2CSensorAddress(def.name);
+    const bool board_detected = board_detected_address != 0;
+    if (board_detected) {
+      address = board_detected_address;
+      if (address == def.address) {
+        MESH_DEBUG_PRINTLN("%s already detected by board scan at I2C address %02X", def.name, address);
+      } else {
+        MESH_DEBUG_PRINTLN("%s already detected by board scan at I2C address %02X (configured %02X)", def.name, address, def.address);
+      }
+    }
+    if (address >= 128 || claimed[address]) {
+      continue;
+    }
+    if (!board_detected && !probeI2CAddress(TELEM_WIRE, address)) {
+      MESH_DEBUG_PRINTLN("%s not detected at I2C address %02X", def.name, address);
+      continue;
+    }
+    uint8_t n = def.init(TELEM_WIRE, address);
+    if (n == 0) {
+      MESH_DEBUG_PRINTLN("%s found at %02X but failed to initialize", def.name, address);
+      continue;
+    }
+    MESH_DEBUG_PRINTLN("Found %s at address: %02X", def.name, address);
+    claimed[address] = true;  // consumed; later entries must not re-claim this device
+    for (uint8_t sub = 0; sub < n && _active_sensor_count < MAX_ACTIVE_SENSORS; sub++) {
+      _active_sensors[_active_sensor_count++] = { def.query, sub };
+    }
+  }
+
+  MESH_DEBUG_PRINTLN("Environment sensors active: %d", _active_sensor_count);
+  return true;
+}
+
+// ============================================================
+// querySensors() — GPS stays on channel 1; each active sensor
+// gets the next available channel in the order it was
+// initialized.
+// ============================================================
+
+bool EnvironmentSensorManager::querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) {
+  next_available_channel = TELEM_CHANNEL_SELF + 1;
+
+  #if ENV_INCLUDE_GPS
+  if (requester_permissions & TELEM_PERM_LOCATION && _location->isGpsOn()) {
+    telemetry.addGPS(TELEM_CHANNEL_SELF, node_lat, node_lon, node_altitude);
+  }
+  #endif
+
+  if (requester_permissions & TELEM_PERM_ENVIRONMENT) {
+    for (int i = 0; i < _active_sensor_count; i++) {
+      _active_sensors[i].query(next_available_channel, _active_sensors[i].sub_channel, telemetry);
+      next_available_channel++;
+    }
+  }
+
+  return true;
+}
+
+
+int EnvironmentSensorManager::getNumSettings() const {
+  int settings = 0;
+  #if ENV_INCLUDE_GPS
+    if (gps_detected) settings += 1;  // GPS enablement
+  #endif
+  return settings;
+}
+
+const char* EnvironmentSensorManager::getSettingName(int i) const {
+  int settings = 0;
+  #if ENV_INCLUDE_GPS
+    if (gps_detected && i == settings++) {
+      return "gps";
+    }
+  #endif
+  return NULL;
+}
+
+const char* EnvironmentSensorManager::getSettingValue(int i) const {
+  int settings = 0;
+  #if ENV_INCLUDE_GPS
+    if (gps_detected && i == settings++) {
+      return _location->isGpsOn() ? "1" : "0";
+    }
+  #endif
+  return NULL;
+}
+
+bool EnvironmentSensorManager::setSettingValue(const char* name, const char* value) {
+  #if ENV_INCLUDE_GPS
+  if (gps_detected && strcmp(name, "gps") == 0) {
+    if (strcmp(value, "0") == 0) {
+      stop_gps();
+    } else {
+      start_gps();
+    }
+    return true;
+  }
+  if (strcmp(name, "gps_interval") == 0) {
+    uint32_t interval_seconds = atoi(value);
+    gps_update_interval_sec = interval_seconds > 0 ? interval_seconds : 1;
+    return true;
+  }
+  #endif
+  return false;  // not supported
+}
+
+#if ENV_INCLUDE_GPS
+void EnvironmentSensorManager::initBasicGPS() {
+  #ifndef PIN_GPS_EN
+    MESH_DEBUG_PRINTLN("No GPS wake/reset pin found for this board. Continuing on...");
+  #endif
+
+  gps_detected = _location->autoDetect();
+  MESH_DEBUG_PRINTLN("%s", gps_detected ? "GPS detected" : "No GPS detected");
+}
+
+void EnvironmentSensorManager::start_gps() {
+  _location->setGpsOn(true);
+
+#ifndef PIN_GPS_EN
+  MESH_DEBUG_PRINTLN("Start GPS is N/A on this board. Actual GPS state unchanged");
+#endif
+}
+
+void EnvironmentSensorManager::stop_gps() {
+  _location->setGpsOn(false);
+
+#ifndef PIN_GPS_EN
+  MESH_DEBUG_PRINTLN("Stop GPS is N/A on this board. Actual GPS state unchanged");
+#endif
+}
+#endif // ENV_INCLUDE_GPS
+
+#if ENV_INCLUDE_GPS || defined(ENV_INCLUDE_BME680_BSEC)
+void EnvironmentSensorManager::loop() {
+
+  #if ENV_INCLUDE_GPS
+  static unsigned long next_gps_update = 0;
+  _location->loop();
+  if ((long)(millis() - next_gps_update) > 0) {
+
+    if (_location->isGpsOn() && _location->hasValidFix()) {
+      node_lat = ((double)_location->getLatitude())/1000000.;
+      node_lon = ((double)_location->getLongitude())/1000000.;
+      MESH_DEBUG_PRINTLN("lat %f lon %f", node_lat, node_lon);
+      node_altitude = ((double)_location->getAltitude()) / 1000.0;
+      MESH_DEBUG_PRINTLN("lat %f lon %f alt %f", node_lat, node_lon, node_altitude);
+    }
+    next_gps_update = millis() + (gps_update_interval_sec * 1000);
+  }
+  #endif
+  #if ENV_INCLUDE_BME680_BSEC
+  if (bsec_active && bsec_iaq.run()) {
+    uint8_t prev_accuracy = bsec_accuracy;
+    bsec_temperature  = bsec_iaq.temperature;
+    bsec_humidity     = bsec_iaq.humidity;
+    bsec_pressure_hpa = bsec_iaq.pressure / 100.0f;
+    bsec_iaq_val      = bsec_iaq.iaq;
+    bsec_accuracy     = bsec_iaq.iaqAccuracy;
+    bsec_data_ready   = true;
+
+    if (bsec_accuracy == 3) {
+      if (!bsec_first_save_done) {
+        bsec_save_state();
+        bsec_last_save_ms = millis();
+        bsec_first_save_done = true;
+      } else if ((millis() - bsec_last_save_ms) >= BSEC_SAVE_INTERVAL_MS) {
+        bsec_save_state();
+        bsec_last_save_ms = millis();
+      }
+    }
+  }
+  #endif  // ENV_INCLUDE_BME680_BSEC
+}
+#endif // ENV_INCLUDE_GPS || ENV_INCLUDE_BME680_BSEC
