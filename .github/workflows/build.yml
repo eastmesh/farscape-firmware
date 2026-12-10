@@ -1,9 +1,6 @@
-# Builds every board when a pull request is merged into main, when a version tag
-# such as v0.5.0 is pushed, or when started by hand. A tag also publishes a GitHub
-# release with each board's OTA firmware.bin, merged full-flash image and SHA256SUMS.
-# Pushes straight to main and open pull requests don't build: the run starts on
-# the push to main (so its caches can be saved) and stops at once unless the
-# pushed commit came from a merged pull request.
+# Build and publish a complete Farscape firmware release from a version tag.
+# Create/push a tag such as v0.5.0 to build each configured board and publish
+# individual OTA firmware.bin images and SHA256SUMS on the GitHub release.
 name: Build firmware
 
 on:
@@ -11,6 +8,9 @@ on:
     branches: [main]
     tags:
       - 'v*'
+  pull_request:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -19,42 +19,24 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
-  merged:
-    name: From a merged pull request?
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.pr.outputs.build }}
-    steps:
-      - id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | length')
-          echo "Merged pull requests for $GITHUB_SHA: $n"
-          if [ "$n" -gt 0 ]; then echo "build=true"; else echo "build=false"; fi >> "$GITHUB_OUTPUT"
-
   check:
     name: Checks and list of builds
-    needs: merged
-    if: needs.merged.outputs.build == 'true'
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       envs: ${{ steps.envs.outputs.envs }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
       - name: Page header matches page source
         run: python3 tools/build-companion-panel.py --check
-      - uses: actions/cache@v5
+      - uses: actions/cache@v4
         with:
           path: ~/.platformio
           key: pio-native-${{ hashFiles('uv.lock', 'platformio.ini') }}
@@ -79,11 +61,13 @@ jobs:
       matrix:
         env: ${{ fromJSON(needs.check.outputs.envs) }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - uses: actions/cache@v5
+      - uses: actions/cache@v4
         with:
           path: ~/.platformio
           key: pio-esp32-${{ hashFiles('uv.lock', 'platformio.ini') }}
@@ -97,7 +81,7 @@ jobs:
           mkdir -p out
           cp ".pio/build/${{ matrix.env }}/firmware.bin" "out/${{ matrix.env }}.bin"
           cp ".pio/build/${{ matrix.env }}/firmware-merged.bin" "out/${{ matrix.env }}-merged.bin"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.env }}
           path: out/*.bin
