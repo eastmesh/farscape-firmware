@@ -1,13 +1,15 @@
 name: Build firmware
 
+# Builds when a pull request is merged into main, or when started by hand.
+# Pushes straight to main and open pull requests don't build.
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-main
   cancel-in-progress: true
 
 permissions:
@@ -16,11 +18,14 @@ permissions:
 jobs:
   check:
     name: Checks and list of builds
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       envs: ${{ steps.envs.outputs.envs }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -51,6 +56,8 @@ jobs:
         env: ${{ fromJSON(needs.check.outputs.envs) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
