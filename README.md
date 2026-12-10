@@ -9,7 +9,7 @@ MeshCore companion firmware for ESP32 boards with a chat page built in, for the 
 - **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `http://192.168.4.1/`, and enter your Wi-Fi details.
 - **Chat in the browser.** Recent chats, channels and every companion and room server on the radio in one list, as in Farscape's Chat, so you can message any contact. Unread counts, sender colours, and when each contact was last heard. Long messages are split between words and sent five seconds apart. Tap a message to reply, copy it or send it again.
 - **Timeline.** Every conversation as a row against a time ruler, as in Farscape: drag or scroll to move through time, set the span from 1 minute to 24 hours, tap a row to write to it. Farscape's playback, colours, groups and row controls are left out.
-- **Contacts, channels and settings.** Search the radio's contacts, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
+- **Contacts, channels and settings.** Search the radio's contacts, add contacts by public key, link, contact card or share code, remove contacts and delete a chat's history (press and hold it), choose which kinds of node the radio saves automatically, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
 - **Shared history.** The device keeps recent messages (2,000 on boards with PSRAM, 160 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
 - **MeshCore apps still work.** They connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware.
 
@@ -42,7 +42,7 @@ The page follows the system's light or dark setting.
 
 ### Settings
 
-![Settings: device name, adverts, Wi-Fi and the setup network option](./docs/_assets/companion_web_settings.png)
+![Settings: Wi-Fi, and Contacts with which kinds of node the radio saves automatically](./docs/_assets/companion_web_settings.png)
 
 ## Supported boards
 

@@ -95,16 +95,27 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 - The search box filters every section. Tap a section's heading to fold it; the page remembers which are folded. **✓✓** marks every chat as read. New contacts the radio hears appear within about half a minute.
 - The box shows how many bytes are left in the message. Longer messages are split between words and the parts are sent five seconds apart.
 - Tap a message for **Reply** (starts your message with `@[name]`), **Copy**, and **Send again** for a direct message that failed or wasn't confirmed.
-- **＋** adds a channel: type `#name` for a hashtag channel, or a name, a space and the 32-digit hex secret for a private one. **Remove** in a channel's header removes it from the device.
+- **＋** (new chat) adds a contact or a channel:
+    - **Add a contact** takes a 64-character public key (spaces and colons are ignored), a `meshcore://contact/add` link, a contact card (`meshcore://` and the hex of a signed advert, as the MeshCore app's Share contact gives) or a share code written as `<public key:type:name>` (type 1 companion, 2 repeater, 3 room server, 4 sensor), as in Farscape. For a bare key, give the name and type. The contact is saved on the radio, with no route until it's heard (messages go by flood until then). A companion or room server opens as a chat; a repeater or sensor is shown on the Contacts tab.
+    - **Add a channel** takes `#name` for a hashtag channel, or a name and the 32-digit hex secret for a private one.
+- Press and hold a chat, channel or contact in the list (or right-click it), or use **⋯** in a chat's header, for its menu:
+    - **Delete message history** removes the conversation's messages from the device and from every browser showing the page, after asking.
+    - **Remove contact** (or channel, room server, repeater or sensor) removes it from the radio. Its messages stay until you delete them.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
-- **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
-- **Settings** has the device name, adverts, Wi-Fi, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+- **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server, and **⋯** (or holding the row) opens the same menu as in Chats. Room servers need a sign-in from a MeshCore app before they send posts.
+- **Settings** has the device name, adverts, Wi-Fi, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+- **Settings → Contacts** shows how many contacts the radio holds and sets which nodes it saves when it hears them advertise (MeshCore's auto-add settings, the same ones the MeshCore app sets):
+    - **Only save the kinds of node ticked below**: off, the radio saves every node it hears. On, it saves only the ticked kinds: companions, repeaters, room servers and sensors.
+    - **Save nodes heard**: at any distance, only directly, or up to a number of hops away.
+    - **When the list is full, replace the oldest contact that isn't a favourite**: off, new nodes aren't saved once the list is full.
+
+    Contacts you add with **＋** are saved whatever these say, as long as there's room.
 
 ![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./_assets/companion_web_timeline.png)
 
 ![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
 
-![Settings: device name, adverts, Wi-Fi and the setup network option](./_assets/companion_web_settings.png)
+![Settings: Wi-Fi, and Contacts with which kinds of node the radio saves automatically](./_assets/companion_web_settings.png)
 
 Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
 

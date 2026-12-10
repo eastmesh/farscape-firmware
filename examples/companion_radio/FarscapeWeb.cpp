@@ -234,6 +234,24 @@ void FarscapeWeb::onAck(const uint8_t* ack_crc) {
   }
 }
 
+int FarscapeWeb::clearConversation(bool channel, uint8_t channel_idx, const uint8_t* peer) {
+  int n = 0;
+  for (int i = 0; i < _count; i++) {
+    FarscapeMsg* m = &_history[(_head + i) % _capacity];
+    bool match = channel ? m->kind == FarscapeMsg::CHANNEL && m->channel == channel_idx
+                         : m->kind == FarscapeMsg::DIRECT && memcmp(m->peer, peer, PUB_KEY_SIZE) == 0;
+    if (!match) continue;
+    m->kind = FarscapeMsg::DELETED;
+    m->status = FarscapeMsg::NONE;  // no longer waits for an ACK
+    m->ack = 0;
+    m->name[0] = 0;
+    m->text[0] = 0;
+    touch(m);
+    n++;
+  }
+  return n;
+}
+
 // ---------- password
 
 bool FarscapeWeb::loadPassword() {

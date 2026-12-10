@@ -39,7 +39,7 @@ struct FarscapeMsg {
   uint32_t ts;           // sender's timestamp (ours for outgoing)
   uint32_t ack;          // expected ACK for an outgoing direct message, 0 if none
   uint32_t deadline_ms;  // when an unacknowledged direct message stops waiting
-  uint8_t kind;          // FarscapeMsg::DIRECT or CHANNEL
+  uint8_t kind;          // FarscapeMsg::DIRECT, CHANNEL, or DELETED once its conversation's history is cleared
   uint8_t out;           // 1 when we sent it
   uint8_t status;        // FarscapeMsg::NONE, PENDING, DELIVERED, UNCONFIRMED, FAILED
   uint8_t channel;       // channel slot, for CHANNEL
@@ -47,7 +47,7 @@ struct FarscapeMsg {
   char name[32];         // who wrote it (channel sender, DM contact or room author)
   char text[MAX_TEXT_LEN + 1];
 
-  enum { DIRECT = 0, CHANNEL = 1 };
+  enum { DIRECT = 0, CHANNEL = 1, DELETED = 2 };
   enum { NONE = 0, PENDING = 1, DELIVERED = 2, UNCONFIRMED = 3, FAILED = 4 };
 };
 
@@ -69,6 +69,9 @@ public:
                             uint32_t timeout_ms, bool failed);
   void recordOutgoingChannel(uint8_t channel, const char* self_name, uint32_t ts, const char* text);
   void onAck(const uint8_t* ack_crc);
+  // Marks a conversation's messages deleted (a channel slot, or a contact's key); browsers drop them on their next poll.
+  // Returns how many were marked.
+  int clearConversation(bool channel, uint8_t channel_idx, const uint8_t* peer);
 
   // CLI commands this layer owns (wifi.*, web.*, setup.ap). Returns false for others.
   bool handleCommand(const char* command, char* reply, size_t reply_size);
