@@ -1,6 +1,6 @@
 # Build and Flash
 
-There are no releases yet. Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). It holds `<build>.bin`, for updating from the page, and `<build>-merged.bin`, for flashing at `0x0` after a full erase. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
+Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). Version tags such as `v0.5.0` also build every target and publish a GitHub release with individual OTA `.bin` files, merged full-flash `.bin` files, and `SHA256SUMS`. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
 
 ## Setup
 
