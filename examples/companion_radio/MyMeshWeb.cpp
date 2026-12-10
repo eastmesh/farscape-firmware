@@ -12,6 +12,16 @@ namespace {
 
 constexpr uint32_t kMinSaneEpoch = 1735689600;  // 2025-01-01
 
+// Contacts added or removed here are written to flash after this delay, as MyMesh does for the app's commands.
+#ifndef LAZY_CONTACTS_WRITE_DELAY
+  #define LAZY_CONTACTS_WRITE_DELAY 5000
+#endif
+
+// Companion protocol notices (MyMesh.cpp's PUSH_CODE_NEW_ADVERT and PUSH_CODE_CONTACT_DELETED), so a MeshCore app
+// that is connected hears about contacts added or removed here, as it does when the radio adds or replaces one.
+constexpr uint8_t kPushNewContact = 0x8A;
+constexpr uint8_t kPushContactDeleted = 0x8F;
+
 // Appends JSON into a fixed buffer. Once something does not fit, `full` is set and
 // nothing more is written; callers commit whole items with mark()/rewind().
 class Json {
@@ -160,6 +170,13 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("channel"); j.i32(MAX_TEXT_LEN - (int)strlen(_prefs.node_name) - 2);
     j.raw("}");
     j.raw(","); j.key("contacts"); j.i32(getNumContacts());
+    j.raw(","); j.key("maxContacts"); j.i32(MAX_CONTACTS);
+    j.raw(","); j.key("appConnected"); j.boolean(_serial->isConnected());
+    j.raw(","); j.key("autoAdd"); j.raw("{");
+    j.key("manual"); j.boolean((_prefs.manual_add_contacts & 1) != 0);
+    j.raw(","); j.key("config"); j.u32(_prefs.autoadd_config);
+    j.raw(","); j.key("hops"); j.u32(_prefs.autoadd_max_hops);
+    j.raw("}");
     j.raw(","); j.key("channels"); j.raw("[");
     bool first = true;
     for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
@@ -223,6 +240,15 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
       if (!first) j.raw(",");
       j.raw("{"); j.key("seq"); j.u32(next->seq);
       j.raw(","); j.key("rev"); j.u32(next->rev);
+      if (next->kind == FarscapeMsg::DELETED) {
+        // its conversation's history was cleared: browsers drop it
+        j.raw(","); j.key("del"); j.boolean(true);
+        j.raw("}");
+        if (!j.roomFor(0, 32)) { j.rewind(mk); more = true; break; }
+        first = false;
+        cursor = next->rev;
+        continue;
+      }
       j.raw(","); j.key("ts"); j.u32(next->ts);
       j.raw(","); j.key("out"); j.boolean(next->out != 0);
       if (next->status != FarscapeMsg::NONE) { j.raw(","); j.key("st"); j.str(statusName(next->status)); }
@@ -371,6 +397,126 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     memset(&ch, 0, sizeof(ch));
     setChannel(idx, ch);
     saveChannels();
+    j.raw("{\"ok\":true}");
+    return true;
+  }
+
+  if (strcmp(op, "contact-add") == 0) {
+    // ?key=<64 hex digits>&type=<1 companion, 2 repeater, 3 room server, 4 sensor>, body: the name
+    char hex[2 * PUB_KEY_SIZE + 2], v[4];
+    uint8_t key[PUB_KEY_SIZE];
+    if (!queryValue(query, "key", hex, sizeof(hex)) || strlen(hex) != 2 * PUB_KEY_SIZE ||
+        !mesh::Utils::fromHex(key, PUB_KEY_SIZE, hex)) {
+      error(j, status, 400, "public key must be 64 hex digits");
+      return true;
+    }
+    int type = queryValue(query, "type", v, sizeof(v)) ? atoi(v) : 0;
+    if (type < ADV_TYPE_CHAT || type > ADV_TYPE_SENSOR) {
+      error(j, status, 400, "type must be 1 to 4");
+      return true;
+    }
+    ContactInfo c;
+    memset((void*)&c, 0, sizeof(c));
+    if (body_len == 0 || body_len >= sizeof(c.name) || !isValidUtf8(body, body_len)) {
+      error(j, status, 400, "name must be 1 to 31 bytes of UTF-8");
+      return true;
+    }
+    for (size_t i = 0; i < body_len; i++) {
+      if (static_cast<unsigned char>(body[i]) < 0x20) {
+        error(j, status, 400, "name can't contain control characters");
+        return true;
+      }
+    }
+    bool zero = true;
+    for (int i = 0; i < PUB_KEY_SIZE; i++) zero = zero && key[i] == 0;
+    if (zero || memcmp(key, self_id.pub_key, PUB_KEY_SIZE) == 0) {
+      error(j, status, 400, "that public key can't be added");
+      return true;
+    }
+    if (lookupContactByPubKey(key, PUB_KEY_SIZE) != NULL) {
+      error(j, status, 409, "already in your contacts");
+      return true;
+    }
+    memcpy(c.id.pub_key, key, PUB_KEY_SIZE);
+    memcpy(c.name, body, body_len);
+    c.name[body_len] = 0;
+    c.type = type;
+    c.out_path_len = OUT_PATH_UNKNOWN;  // sent by flood until a path is learned
+    c.lastmod = getRTCClock()->getCurrentTime();
+    if (!addContact(c)) {
+      error(j, status, 409, "the contact list is full");
+      return true;
+    }
+    dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    if (_serial->isConnected()) writeContactRespFrame(kPushNewContact, c);
+    j.raw("{\"ok\":true}");
+    return true;
+  }
+
+  if (strcmp(op, "contact-remove") == 0) {
+    char hex[2 * PUB_KEY_SIZE + 2];
+    uint8_t key[PUB_KEY_SIZE];
+    if (!queryValue(query, "key", hex, sizeof(hex)) || strlen(hex) != 2 * PUB_KEY_SIZE ||
+        !mesh::Utils::fromHex(key, PUB_KEY_SIZE, hex)) {
+      error(j, status, 400, "bad contact key");
+      return true;
+    }
+    ContactInfo* c = lookupContactByPubKey(key, PUB_KEY_SIZE);
+    if (c == NULL || !removeContact(*c)) {
+      error(j, status, 404, "no such contact");
+      return true;
+    }
+    _store->deleteBlobByKey(key, PUB_KEY_SIZE);
+    dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    if (_serial->isConnected()) {
+      out_frame[0] = kPushContactDeleted;
+      memcpy(&out_frame[1], key, PUB_KEY_SIZE);
+      _serial->writeFrame(out_frame, 1 + PUB_KEY_SIZE);
+    }
+    j.raw("{\"ok\":true}");
+    return true;
+  }
+
+  if (strcmp(op, "history-clear") == 0) {
+    // ?to=c<slot> or d<64 hex digits>: the conversation's messages leave the device's history
+    char to[72];
+    int n;
+    if (!queryValue(query, "to", to, sizeof(to))) {
+      error(j, status, 400, "missing conversation");
+      return true;
+    }
+    if (to[0] == 'c' && to[1] != 0) {
+      n = farscape.clearConversation(true, (uint8_t)atoi(&to[1]), nullptr);
+    } else {
+      uint8_t key[PUB_KEY_SIZE];
+      if (to[0] != 'd' || strlen(&to[1]) != 2 * PUB_KEY_SIZE || !mesh::Utils::fromHex(key, PUB_KEY_SIZE, &to[1])) {
+        error(j, status, 400, "bad conversation");
+        return true;
+      }
+      n = farscape.clearConversation(false, 0, key);
+    }
+    j.raw("{\"ok\":true,\"cleared\":"); j.i32(n); j.raw("}");
+    return true;
+  }
+
+  if (strcmp(op, "autoadd") == 0) {
+    // ?manual=0|1&config=<bits: 1 overwrite oldest, 2 companions, 4 repeaters, 8 room servers, 16 sensors>&hops=<0-64>
+    char v[8];
+    if (!queryValue(query, "manual", v, sizeof(v))) {
+      error(j, status, 400, "missing settings");
+      return true;
+    }
+    bool manual = v[0] == '1';
+    int config = queryValue(query, "config", v, sizeof(v)) ? atoi(v) : _prefs.autoadd_config;
+    int hops = queryValue(query, "hops", v, sizeof(v)) ? atoi(v) : _prefs.autoadd_max_hops;
+    if (config < 0 || config > 31 || hops < 0 || hops > 64) {
+      error(j, status, 400, "bad settings");
+      return true;
+    }
+    _prefs.manual_add_contacts = (_prefs.manual_add_contacts & ~1) | (manual ? 1 : 0);
+    _prefs.autoadd_config = config;
+    _prefs.autoadd_max_hops = hops;
+    savePrefs();
     j.raw("{\"ok\":true}");
     return true;
   }

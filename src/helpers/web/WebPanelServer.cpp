@@ -15,9 +15,8 @@
 
 // The Farscape companion's pages, served over plain HTTP on port 80. Without TLS there is
 // no ~40 KB session to fit in internal RAM, which leaves that RAM for message history.
+// The pages are stored gzipped (see tools/build-companion-panel.py).
 #include "CompanionPanelHtml.h"
-#define WEB_PANEL_LOGIN_HTML kCompanionPanelLoginHtml
-#define WEB_PANEL_APP_HTML kCompanionPanelAppHtml
 
 namespace {
 
@@ -99,12 +98,10 @@ esp_err_t sendChunk(httpd_req_t* req, const char* text) {
   return httpd_resp_sendstr_chunk(req, text != nullptr ? text : "");
 }
 
-esp_err_t sendProgmemChunked(httpd_req_t* req, const char* text) {
-  if (text == nullptr) {
-    return httpd_resp_send_chunk(req, nullptr, 0);
-  }
-
-  const size_t len = strlen(text);
+// Sends a page stored gzipped. Every browser the page supports accepts gzip.
+esp_err_t sendGzipPage(httpd_req_t* req, const uint8_t* data, size_t len) {
+  httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+  const char* text = reinterpret_cast<const char*>(data);
   size_t offset = 0;
   while (offset < len) {
     const size_t chunk_len = ((len - offset) > kWebPageChunkSize) ? kWebPageChunkSize : (len - offset);
@@ -257,7 +254,7 @@ esp_err_t WebPanelServer::handleIndex(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   markCloseAfterSend(req);
-  return finishAndClose(req, sendProgmemChunked(req, WEB_PANEL_LOGIN_HTML));
+  return finishAndClose(req, sendGzipPage(req, kCompanionPanelLoginGz, kCompanionPanelLoginGzLen));
 }
 
 esp_err_t WebPanelServer::handleFavicon(httpd_req_t* req) {
@@ -278,7 +275,7 @@ esp_err_t WebPanelServer::handleApp(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   markCloseAfterSend(req);
-  return finishAndClose(req, sendProgmemChunked(req, WEB_PANEL_APP_HTML));
+  return finishAndClose(req, sendGzipPage(req, kCompanionPanelAppGz, kCompanionPanelAppGzLen));
 }
 
 esp_err_t WebPanelServer::handleLogin(httpd_req_t* req) {

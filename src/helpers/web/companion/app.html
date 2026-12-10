@@ -43,6 +43,20 @@ nav button[aria-pressed=true]{background:var(--active)}
 .conv .preview{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conv .count{flex:none;background:var(--accent);color:var(--accent-ink);border-radius:99px;font-size:12px;font-weight:700;padding:1px 7px}
 .section{padding:10px 12px 4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.side-section{border-bottom:1px solid var(--border)}
+.side-section>summary{display:flex;align-items:center;gap:8px;padding:9px 12px;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}
+.side-section>summary::-webkit-details-marker{display:none}
+.side-section>summary::before{content:"\25B8";font-size:11px;width:10px}
+.side-section[open]>summary::before{content:"\25BE"}
+.side-section>summary .side-count{margin-left:auto;font-weight:400;letter-spacing:0}
+.side-section .conv{border-bottom:0;min-height:52px;padding:7px 12px}
+.side-empty{color:var(--muted);font-size:13px;margin:0;padding:2px 12px 10px}
+.conv .top{display:flex;align-items:baseline;gap:6px;min-width:0}
+.conv .top .title{flex:1;min-width:0}
+.conv .when{flex:none;color:var(--muted);font-size:12px}
+.conv .dot{flex:none;width:9px;height:9px;border-radius:50%;background:#7a868d}
+.conv .dot.recent{background:#4cc77a}.conv .dot.today{background:#e0b54a}.conv .dot.never{background:transparent;border:1px solid #7a868d}
+@media (pointer:coarse){.side-section>summary{min-height:44px}}
 .pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--lane)}
 .pane-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface);min-height:52px}
 .pane-head h2{margin:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -112,6 +126,22 @@ nav button[aria-pressed=true]{background:var(--active)}
 .clip.open .when{display:block}
 .tl-empty{color:var(--muted);padding:24px 16px}
 .composer .to{flex:none;max-width:30%;align-self:center;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:4px solid var(--track,var(--border));padding-left:6px}
+.conv,.contact{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.sheet-back{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}
+.sheet{width:100%;max-width:440px;max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.sheet:focus{outline:none}
+.sheet h3{margin:0 0 4px;font-size:17px;overflow-wrap:anywhere}
+.sheet h4{margin:14px 0 8px;font-size:14px}
+.sheet .sub{color:var(--muted);font-size:13px;margin:0 0 12px;overflow-wrap:anywhere}
+.sheet .stack{display:flex;flex-direction:column;gap:8px}
+.sheet .stack button{min-height:44px}
+.sheet .stack input,.sheet .stack select,.sheet .stack textarea{width:100%}
+.sheet textarea{resize:vertical;min-height:64px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.sheet button.danger{color:var(--bad);border-color:var(--bad)}
+.sheet .msg-line{font-size:13px;color:var(--muted);min-height:18px}
+.sheet .msg-line.bad{color:var(--bad)}
+.sheet hr{border:0;border-top:1px solid var(--border);margin:14px 0 0}
+.indent{padding-left:26px}
 .hidden{display:none!important}
 @media (max-width:720px){
   .side{width:100%;border-right:0}
@@ -154,8 +184,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   <div class="main" id="chats">
     <aside class="side">
       <div class="tools">
-        <input id="convSearch" type="search" placeholder="Search conversations" aria-label="Search conversations">
-        <button id="addChannelBtn" title="Add a channel">＋</button>
+        <input id="convSearch" type="search" placeholder="Search" aria-label="Search chats and contacts">
+        <button id="markAllRead" type="button" title="Mark all as read" aria-label="Mark all as read">✓✓</button>
+        <button id="addChannelBtn" type="button" title="New chat: add a contact or a channel" aria-label="New chat: add a contact or a channel">＋</button>
       </div>
       <div class="list" id="convList"></div>
     </aside>
@@ -166,7 +197,7 @@ nav button[aria-pressed=true]{background:var(--active)}
           <h2 id="convTitle">Choose a conversation</h2>
           <div class="sub" id="convSub"></div>
         </div>
-        <button id="convMenuBtn" class="hidden" title="Remove this channel">Remove</button>
+        <button id="convMenuBtn" class="hidden" type="button" title="Options for this chat" aria-label="Options for this chat">⋯</button>
       </div>
       <div class="msgs" id="msgs"><div class="empty">Pick a channel or contact to start.</div></div>
       <div class="sending hidden"></div>
@@ -230,6 +261,23 @@ nav button[aria-pressed=true]{background:var(--active)}
         <p class="note">After you change Wi-Fi the device moves to the new network. Find it again from your router, or at the setup network's address if it can't connect.</p>
         <div class="out-line" id="wifiOut"></div>
       </section>
+      <section id="contactsSettings">
+        <h3>Contacts</h3>
+        <p class="note" id="contactsInfo" style="margin:0 0 10px"></p>
+        <div class="row"><label class="check"><input type="checkbox" id="aaManual"> Only save the kinds of node ticked below</label></div>
+        <div class="row indent" id="aaTypes">
+          <label class="check"><input type="checkbox" data-bit="2"> Companions</label>
+          <label class="check"><input type="checkbox" data-bit="4"> Repeaters</label>
+          <label class="check"><input type="checkbox" data-bit="8"> Room servers</label>
+          <label class="check"><input type="checkbox" data-bit="16"> Sensors</label>
+        </div>
+        <div class="row"><label for="aaHops">Save nodes heard</label><select id="aaHops"></select></div>
+        <div class="row"><label class="check"><input type="checkbox" id="aaOverwrite"> When the list is full, replace the oldest contact that isn't a favourite</label></div>
+        <p class="note" id="aaRule" style="margin:0 0 8px"></p>
+        <div class="row"><button id="saveAutoAdd">Save</button></div>
+        <p class="note">These decide which nodes the radio saves when it hears them advertise. Contacts you add with ＋ in Chats are always saved.</p>
+        <div class="out-line" id="autoAddOut"></div>
+      </section>
       <section>
         <h3>Web password</h3>
         <div class="row"><label for="newPwd">New password</label><input id="newPwd" type="password" minlength="4" maxlength="32" autocomplete="new-password"></div>
@@ -249,6 +297,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       </section>
     </div>
   </div>
+  <div class="sheet-back hidden" id="sheetBack"><div class="sheet" id="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 </div>
 <script>
 (function () {
@@ -314,6 +363,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   var state = null;          // last /state reply
   var contacts = {};         // key hex -> contact
   var contactList = [];
+  var contactsAt = 0;          // when the contacts were last read from the radio
   var current = null;        // conversation key: "c:<slot>" or "d:<key hex>"
   var online = true;
 
@@ -368,6 +418,8 @@ nav button[aria-pressed=true]{background:var(--active)}
       var now = Math.floor(Date.now() / 1000);
       if (!s.wifi.connected && Math.abs(s.time - now) > 120) apiJson("clock", { t: now }, "").catch(function () {});
       renderSettings();
+      // a contact added or removed on the radio (an advert heard, or a MeshCore app) shows up without waiting
+      if (contactsAt && s.contacts !== contactList.length && Date.now() - contactsAt > 30000) loadContacts();
       renderConversations();
       if (current) renderHead();
       renderTimeline();
@@ -383,6 +435,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       });
     }
     return page(0).then(function () {
+      contactsAt = Date.now();
       contactList = all;
       contacts = {};
       all.forEach(function (c) { contacts[c.key] = c; });
@@ -410,6 +463,11 @@ nav button[aria-pressed=true]{background:var(--active)}
       r.items.forEach(function (it) {
         var id = r.boot + ":" + it.seq;
         var m = byId[id];
+        if (it.del) {
+          // its conversation's history was deleted (here or from another browser)
+          if (m) { store.msgs.splice(store.msgs.indexOf(m), 1); delete byId[id]; changed = true; }
+          return;
+        }
         if (m) {
           if (m.st !== it.st) { m.st = it.st; changed = true; }
           return;
@@ -450,33 +508,125 @@ nav button[aria-pressed=true]{background:var(--active)}
     return list;
   }
 
+  // The side panel, as in Farscape's Chat: recent chats, every channel, and the companions (DMs) and room servers
+  // the radio knows, each with its route and when it was last heard. Repeaters and sensors can't be chatted with,
+  // so they stay on the Contacts tab. Sections fold, and which are folded is remembered in this browser.
+  var FOLD_KEY = "farscape-sections";
+  var folded = {};
+  try { folded = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}") || {}; } catch (e) {}
+  var RECENT_MAX = 10;
+  var listSignature = "";
+  function freshness(ts) {
+    if (!ts) return "never";
+    var age = Date.now() / 1000 - ts;
+    return age < 3600 ? "recent" : age < 86400 ? "today" : "old";
+  }
+  function shortTime(ts) {
+    var d = new Date(ts * 1000);
+    return d.toDateString() === new Date().toDateString() ? fmtTime(ts) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  function preview(m) {
+    var text = m.text.replace(/\s+/g, " ");
+    if (m.out) return "You: " + text;
+    return m.ch != null && m.name ? m.name + ": " + text : text;
+  }
+  function convRow(c, opts) {
+    var title = convTitle(c.key);
+    var b = el("button", "conv");
+    b.type = "button";
+    b.dataset.key = c.key;
+    b.setAttribute("aria-current", c.key === current ? "true" : "false");
+    var badge = el("span", "badge", c.key.charAt(0) === "c" ? "#" : (title.charAt(0) || "?").toUpperCase());
+    badge.style.background = senderColour(title);
+    var info = el("span", "info");
+    var top = el("span", "top");
+    top.appendChild(el("span", "title", (opts.fav ? "★ " : "") + title));
+    if (opts.time) top.appendChild(el("span", "when", opts.time));
+    info.appendChild(top);
+    if (opts.sub) info.appendChild(el("div", "preview", opts.sub));
+    b.appendChild(badge);
+    b.appendChild(info);
+    if (opts.dot) { var dot = el("span", "dot " + opts.dot); dot.setAttribute("aria-hidden", "true"); b.appendChild(dot); }
+    if (c.unread) { var n = el("span", "count", String(c.unread)); n.setAttribute("aria-label", c.unread + " unread"); b.appendChild(n); }
+    b.addEventListener("click", function () { if (!wasHeld(b)) openConversation(c.key); });
+    holdable(b, function () { rowMenu(c.key); });
+    return b;
+  }
+  function contactSub(ct) {
+    return (TYPES[ct.type] || "Node") + " · " + (ct.direct ? "direct route" : "flood") + " · " + ago(ct.heard);
+  }
+  function sideSection(id, label, rows, emptyText, searching) {
+    var d = el("details", "side-section");
+    d.dataset.section = id;
+    d.open = searching || !folded[id];
+    var sum = el("summary");
+    sum.appendChild(el("span", "", label));
+    sum.appendChild(el("span", "side-count", String(rows.length)));
+    d.appendChild(sum);
+    if (rows.length) rows.forEach(function (r) { d.appendChild(r); });
+    else d.appendChild(el("p", "side-empty", emptyText));
+    // Remembered from the click (Enter and Space on the heading click it too): a "toggle" event also fires when a
+    // redraw opens a new section, and could undo a fold made a moment before.
+    sum.addEventListener("click", function () {
+      if (searching) return;  // a search opens every section without changing what's remembered
+      if (d.open) folded[id] = 1; else delete folded[id];  // d.open is still the state before this click
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(folded)); } catch (e) {}
+    });
+    return d;
+  }
   function renderConversations() {
     var q = $("convSearch").value.trim().toLowerCase();
-    var box = $("convList");
-    box.textContent = "";
-    var total = 0;
-    conversations().forEach(function (c) {
-      var title = convTitle(c.key);
-      if (q && title.toLowerCase().indexOf(q) < 0) return;
-      var b = el("button", "conv");
-      b.type = "button";
-      b.setAttribute("aria-current", c.key === current ? "true" : "false");
-      var badge = el("span", "badge", c.key.charAt(0) === "c" ? "#" : title.charAt(0).toUpperCase());
-      badge.style.background = senderColour(title);
-      var info = el("span", "info");
-      info.appendChild(el("div", "title", title));
-      var prev = c.last ? (c.last.out ? "You: " : (c.key.charAt(0) === "c" && c.last.name ? c.last.name + ": " : "")) + c.last.text : kindLabel(c.key);
-      info.appendChild(el("div", "preview", prev));
-      b.appendChild(badge);
-      b.appendChild(info);
-      if (c.unread) b.appendChild(el("span", "count", String(c.unread)));
-      b.addEventListener("click", function () { openConversation(c.key); });
-      box.appendChild(b);
-      total += 1;
+    var match = function (t) { return !q || String(t || "").toLowerCase().indexOf(q) >= 0; };
+    var all = conversations(), byKey = {};
+    all.forEach(function (c) { byKey[c.key] = c; });
+    var conv = function (key) { return byKey[key] || { key: key, last: null, unread: 0 }; };
+    var lastN = function (key) { var c = byKey[key]; return c && c.last ? c.last.n : 0; };
+    var sections = [];
+
+    var recent = all.filter(function (c) { return c.last && match(convTitle(c.key)); }).slice(0, RECENT_MAX);
+    sections.push(sideSection("recent", "Recent chats", recent.map(function (c) {
+      return convRow(c, { time: shortTime(msgTs(c.last)), sub: preview(c.last) });
+    }), q ? "No chats match." : "No messages yet.", !!q));
+
+    var chans = (state ? state.channels : []).filter(function (ch) { return match(ch.name); });
+    sections.push(sideSection("channels", "Channels", chans.map(function (ch) {
+      return convRow(conv("c:" + ch.i), {});
+    }), q ? "No channels match." : "No channels yet. Add one with ＋.", !!q));
+
+    [["dms", "DMs", 1, "companions"], ["rooms", "Rooms", 3, "rooms"]].forEach(function (s) {
+      var list = contactList.filter(function (ct) { return ct.type === s[2] && (match(ct.name) || (q && ct.key.indexOf(q) === 0)); });
+      list.sort(function (a, b) {
+        return (b.fav - a.fav) || (lastN("d:" + b.key) - lastN("d:" + a.key)) || ((b.heard || 0) - (a.heard || 0)) || a.name.localeCompare(b.name);
+      });
+      sections.push(sideSection(s[0], s[1], list.map(function (ct) {
+        return convRow(conv("d:" + ct.key), { fav: ct.fav, sub: contactSub(ct), dot: freshness(ct.heard) });
+      }), q ? "No " + s[3] + " match." : contactList.length ? "No " + s[3] + " on the radio." : "No contacts yet. Send an advert from Settings so others can find you.", !!q));
     });
-    if (!total) box.appendChild(el("div", "empty", q ? "No matches." : "No conversations yet."));
-    var unread = conversations().reduce(function (s, c) { return s + c.unread; }, 0);
+
+    var unread = all.reduce(function (s, c) { return s + c.unread; }, 0);
     document.title = unread ? "(" + unread + ") Farscape" : "Farscape";
+    var mark = $("markAllRead");
+    mark.disabled = !unread;
+    mark.title = unread ? "Mark all as read (" + unread + " unread)" : "Mark all as read (nothing unread)";
+    mark.setAttribute("aria-label", mark.title);
+
+    // Redraw only when something shown changed, so scrolling and keyboard focus stay put between polls.
+    var sig = (q ? "1" : "0") + sections.map(function (d) { return d.textContent + "|" + d.open; }).join("|") + "|" + current;
+    var box = $("convList");
+    if (sig === listSignature && box.childElementCount) return;
+    listSignature = sig;
+    var focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    box.textContent = "";
+    sections.forEach(function (d) { box.appendChild(d); });
+    if (focused) {
+      var again = box.querySelector('.conv[data-key="' + focused.replace(/"/g, "") + '"]');
+      if (again) again.focus();
+    }
+  }
+  function markAllRead() {
+    conversations().forEach(function (c) { if (c.last) store.lastSeen[c.key] = c.last.n; });
+    persist();
+    renderConversations();
   }
 
   // ---------- one conversation
@@ -497,10 +647,11 @@ nav button[aria-pressed=true]{background:var(--active)}
     $("convTitle").textContent = convTitle(current);
     var sub = kindLabel(current);
     var c = current.charAt(0) === "d" ? contacts[current.slice(2)] : null;
+    if (c) sub += " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard);
     if (c && c.type === 3) sub += " · sign in from a MeshCore app to receive posts";
     else if (current.charAt(0) === "d" && !c) sub += " · not in the device's contacts";
     $("convSub").textContent = sub;
-    $("convMenuBtn").classList.toggle("hidden", current.charAt(0) !== "c");
+    $("convMenuBtn").classList.remove("hidden");
   }
   function fmtTime(ts) {
     var d = new Date(ts * 1000);
@@ -702,30 +853,326 @@ nav button[aria-pressed=true]{background:var(--active)}
   wireComposer(CH);
   $("backBtn").addEventListener("click", function () { saveDraft(); current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
   $("convSearch").addEventListener("input", renderConversations);
-  $("addChannelBtn").addEventListener("click", function () {
-    var name = prompt("Channel name. Start with # for a public hashtag channel (for example #local). For a private channel, type the name, then a space, then its 32-digit hex secret.");
-    if (!name) return;
-    name = name.trim();
-    var body = name;
-    var m = name.match(/^(.+?)\s+([0-9a-fA-F]{32})$/);
-    if (m) body = m[1] + "\n" + m[2];
-    apiJson("channel-add", null, body).then(function (r) {
-      return loadState().then(function () { openConversation("c:" + r.i); });
-    }).catch(function (err) { alert("Couldn't add the channel: " + err.message); });
+  $("markAllRead").addEventListener("click", markAllRead);
+  $("addChannelBtn").addEventListener("click", newChatSheet);
+  $("convMenuBtn").addEventListener("click", function () { if (current) rowMenu(current); });
+  function closeConversation() {
+    current = null;
+    $("chats").classList.remove("in-conv");
+    $("composer").classList.add("hidden");
+    $("convMenuBtn").classList.add("hidden");
+    $("convTitle").textContent = "Choose a conversation";
+    $("convSub").textContent = "";
+    $("msgs").textContent = "";
+    $("msgs").appendChild(el("div", "empty", "Pick a channel or contact to start."));
+    renderConversations();
+  }
+
+  // ---------- sheets: a small modal of our own, since Safari before 15.4 has no <dialog>
+  var sheetReturn = null;
+  function sheetOpen() { return !$("sheetBack").classList.contains("hidden"); }
+  function openSheet(title, sub, build) {
+    var box = $("sheet");
+    box.textContent = "";
+    var h = el("h3", "", title);
+    h.id = "sheetTitle";
+    box.appendChild(h);
+    if (sub) box.appendChild(el("p", "sub", sub));
+    build(box);
+    sheetReturn = document.activeElement;
+    $("sheetBack").classList.remove("hidden");
+    // On a phone, focusing a text box would raise the keyboard over the sheet: focus the sheet itself there.
+    var first = window.matchMedia("(pointer:coarse)").matches ? box : box.querySelector("input,textarea,select,button:not([disabled])");
+    if (first) first.focus();
+  }
+  function closeSheet() {
+    if (!sheetOpen()) return;
+    $("sheetBack").classList.add("hidden");
+    $("sheet").textContent = "";
+    if (sheetReturn && sheetReturn.focus && document.body.contains(sheetReturn)) sheetReturn.focus();
+    sheetReturn = null;
+  }
+  function sheetButton(parent, label, cls, onclick) {
+    var b = el("button", cls || "", label);
+    b.type = "button";
+    b.addEventListener("click", onclick);
+    parent.appendChild(b);
+    return b;
+  }
+  // A tap on the backdrop closes the sheet, but only one that started there: the click a browser sends when a finger
+  // lifts after a hold lands on the backdrop that has just opened over the row.
+  var backDown = false;
+  $("sheetBack").addEventListener("pointerdown", function (e) { backDown = e.target === $("sheetBack"); });
+  $("sheetBack").addEventListener("click", function (e) {
+    if (e.target === $("sheetBack") && backDown) closeSheet();
+    backDown = false;
   });
-  $("convMenuBtn").addEventListener("click", function () {
-    if (!current || current.charAt(0) !== "c") return;
-    if (!confirm("Remove " + convTitle(current) + " from the device? Messages already shown here stay in this browser.")) return;
-    apiJson("channel-remove", { i: current.slice(2) }, "").then(function () {
-      current = null;
-      $("chats").classList.remove("in-conv");
-      $("composer").classList.add("hidden");
-      $("convTitle").textContent = "Choose a conversation";
-      $("convSub").textContent = "";
-      $("msgs").textContent = "";
+  document.addEventListener("keydown", function (e) {
+    if (!sheetOpen()) return;
+    if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
+    if (e.key !== "Tab") return;
+    // keep focus inside the sheet
+    var f = Array.prototype.filter.call($("sheet").querySelectorAll("button,input,select,textarea"), function (x) {
+      return !x.disabled && x.offsetParent !== null;
+    });
+    if (!f.length) return;
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
+
+  // ---------- press and hold (or right-click) a chat or contact for its menu, as in Farscape
+  // Moving the finger, as when scrolling the list, cancels the hold. Touch browsers can also send contextmenu for the
+  // same hold, so the menu opens once.
+  function holdable(row, onhold) {
+    var timer = 0, x = 0, y = 0;
+    function cancel() { if (timer) { clearTimeout(timer); timer = 0; } }
+    function fire() {
+      cancel();
+      if (Date.now() - (row.held || 0) < 800) return;
+      row.held = Date.now();
+      onhold();
+    }
+    row.addEventListener("pointerdown", function (e) {
+      cancel();
+      row.held = 0;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      x = e.clientX;
+      y = e.clientY;
+      timer = setTimeout(fire, 550);
+    });
+    row.addEventListener("pointermove", function (e) {
+      if (timer && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 8) cancel();
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { row.addEventListener(t, cancel); });
+    row.addEventListener("contextmenu", function (e) { e.preventDefault(); fire(); });
+  }
+  // True (once) when the click that ends a hold arrives, so it doesn't also open the row.
+  function wasHeld(row) {
+    if (row.held && Date.now() - row.held < 1500) { row.held = 0; return true; }
+    return false;
+  }
+  var KIND_NAMES = { 1: "contact", 2: "repeater", 3: "room server", 4: "sensor" };
+  function rowMenu(key) {
+    var isChannel = key.charAt(0) === "c";
+    var ct = isChannel ? null : contacts[key.slice(2)];
+    var title = convTitle(key);
+    var hasHistory = store.msgs.some(function (m) { return convKey(m) === key; });
+    var chattable = isChannel || !ct || ct.type === 1 || ct.type === 3;
+    var sub = isChannel ? "Channel" : ct ? (TYPES[ct.type] || "Node") + " · key " + ct.key.slice(0, 8) + "…" : "Not in the radio's contacts";
+    openSheet(title, sub, function (box) {
+      var st = el("div", "stack");
+      box.appendChild(st);
+      if (chattable && key !== current) sheetButton(st, "Open chat", "", function () { closeSheet(); openConversation(key); });
+      if (hasHistory) sheetButton(st, "Delete message history", "danger", function () { closeSheet(); deleteHistory(key, title); });
+      if (isChannel) sheetButton(st, "Remove channel", "danger", function () { closeSheet(); removeChannel(key); });
+      else if (ct) sheetButton(st, "Remove " + (KIND_NAMES[ct.type] || "contact"), "danger", function () { closeSheet(); removeContact(ct); });
+      sheetButton(st, "Cancel", "", closeSheet);
+    });
+  }
+  function deleteHistory(key, title) {
+    if (!confirm("Delete the message history with " + title + "? It's removed from the device and from every browser showing this page.")) return;
+    var to = (key.charAt(0) === "c" ? "c" : "d") + key.slice(2);
+    apiJson("history-clear", { to: to }, "").then(function () {
+      // also what only this browser kept (from before the device's history, or before it restarted)
+      store.msgs = store.msgs.filter(function (m) {
+        if (convKey(m) !== key) return true;
+        delete byId[m.id];
+        return false;
+      });
+      delete store.lastSeen[key];
+      persist();
+      renderConversations();
+      if (current === key) renderMessages();
+      renderTimeline();
+    }).catch(function (err) { alert("Couldn't delete it: " + err.message); });
+  }
+  function removeChannel(key) {
+    if (!confirm("Remove " + convTitle(key) + " from the device? Its messages stay here until you delete them."
+      + (state && state.appConnected ? " A MeshCore app that's connected still lists it until it reconnects." : ""))) return;
+    apiJson("channel-remove", { i: key.slice(2) }, "").then(function () {
+      if (current === key) closeConversation();
       return loadState();
     }).catch(function (err) { alert("Couldn't remove it: " + err.message); });
-  });
+  }
+  function removeContact(ct) {
+    if (!confirm("Remove " + ct.name + " from the radio's contacts? Its messages stay here until you delete them. You can add it again with its public key.")) return;
+    apiJson("contact-remove", { key: ct.key }, "").then(loadContacts)
+      .catch(function (err) { alert("Couldn't remove it: " + err.message); });
+  }
+
+  // ---------- new chat: add a contact by public key, or a channel
+  var CONTACT_KINDS = { 1: "Companion", 2: "Repeater", 3: "Room server", 4: "Sensor" };
+  // A MeshCore contact card: meshcore:// and the hex of the contact's signed advert, as the MeshCore app's Share
+  // contact and meshcore-cli's export_contact give. Read for its key, name and type.
+  function parseCard(hex) {
+    if (hex.length % 2 || hex.length > 512) return null;
+    var b = [];
+    for (var k = 0; k < hex.length; k += 2) b.push(parseInt(hex.substr(k, 2), 16));
+    var i = 0, header = b[i++];
+    if (((header >> 2) & 15) !== 4) return null;  // not an advert
+    if ((header & 3) === 0 || (header & 3) === 3) i += 4;  // transport codes
+    var path = b[i++];
+    if (path === undefined) return null;
+    i += (path & 63) * ((path >> 6) + 1);
+    if (b.length < i + 32 + 4 + 64 + 2) return null;
+    var key = b.slice(i, i + 32);
+    i += 32 + 4 + 64;  // key, timestamp, signature
+    var flags = b[i++];
+    if (flags & 0x10) i += 8;
+    if (flags & 0x20) i += 2;
+    if (flags & 0x40) i += 2;
+    if (!(flags & 0x80) || i >= b.length) return null;
+    var name;
+    try { name = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(b.slice(i))).replace(/\0+$/, "").trim(); }
+    catch (e) { return null; }
+    if (!name) return null;
+    return { key: key.map(function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""), name: name, type: flags & 15 };
+  }
+  // What can be pasted, as in Farscape: a 64-digit public key (spaces and colons are ignored), a
+  // meshcore://contact/add link, a contact card, or a <public key:type:name> share code.
+  function parseContactInput(text) {
+    text = text.trim();
+    var m = /^<([0-9a-f]{64}):([1-4]):([^<>\r\n]+)>$/i.exec(text);
+    if (m && m[3].trim()) return { key: m[1].toLowerCase(), type: +m[2], name: m[3].trim(), from: "share code" };
+    if (/^meshcore:\/\//i.test(text)) {
+      var card = /^meshcore:\/\/([0-9a-f]+)$/i.exec(text);
+      if (card) {
+        var c = parseCard(card[1]);
+        if (!c) return { error: "That isn't a contact card this page can read." };
+        if (!CONTACT_KINDS[c.type]) return { error: "That kind of contact can't be added." };
+        return { key: c.key, type: c.type, name: c.name, from: "contact card" };
+      }
+      var link = /^meshcore:\/\/contact\/add\?([^#]+)$/.exec(text);
+      var q = link ? new URLSearchParams(link[1]) : null;
+      var lk = q ? (q.get("public_key") || "").toLowerCase() : "", lt = q ? q.get("type") || "" : "", ln = q ? (q.get("name") || "").trim() : "";
+      if (!/^[0-9a-f]{64}$/.test(lk) || !/^[1-4]$/.test(lt) || !ln) return { error: "That isn't a valid MeshCore contact link." };
+      return { key: lk, type: +lt, name: ln, from: "link" };
+    }
+    var hex = text.replace(/[\s:]+/g, "");
+    if (!hex) return {};
+    if (!/^[0-9a-f]{64}$/i.test(hex)) return { error: "A public key is 64 hexadecimal characters." };
+    if (/^0+$/.test(hex)) return { error: "That public key isn't valid." };
+    return { key: hex.toLowerCase() };
+  }
+  function nameError(name) {
+    if (!name) return "Give the contact a name.";
+    if (bytes(name) > 31) return "That name is too long for the radio (31 bytes at most).";
+    if (/[\u0000-\u001f\u007f]/.test(name)) return "Names can't contain control characters.";
+    return "";
+  }
+  function newChatSheet() {
+    openSheet("New chat", "Add a contact to the radio, or a channel.", function (box) {
+      box.appendChild(el("h4", "", "Add a contact"));
+      var st = el("div", "stack");
+      box.appendChild(st);
+      var input = el("textarea");
+      input.rows = 2;
+      input.placeholder = "Public key, meshcore:// link, contact card or <key:type:name>";
+      input.setAttribute("aria-label", "Public key, MeshCore link, contact card or share code");
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("autocorrect", "off");
+      input.spellcheck = false;
+      var name = el("input");
+      name.placeholder = "Name";
+      name.setAttribute("aria-label", "Contact name");
+      var type = el("select");
+      type.setAttribute("aria-label", "Contact type");
+      [1, 3, 2, 4].forEach(function (t) { var o = el("option", "", CONTACT_KINDS[t]); o.value = String(t); type.appendChild(o); });
+      var info = el("div", "msg-line");
+      info.setAttribute("aria-live", "polite");
+      st.appendChild(input);
+      st.appendChild(name);
+      st.appendChild(type);
+      st.appendChild(info);
+      var add = sheetButton(st, "Add contact", "primary", submit);
+      function update() {
+        var p = parseContactInput(input.value);
+        name.classList.toggle("hidden", !!p.from);
+        type.classList.toggle("hidden", !!p.from);
+        info.className = "msg-line" + (p.error ? " bad" : "");
+        info.textContent = p.error
+          || (p.key && contacts[p.key] ? "Already in your contacts as " + contacts[p.key].name + "."
+          : p.from ? CONTACT_KINDS[p.type] + " " + p.name + ", from the " + p.from + "." : "");
+        add.disabled = !p.key;
+        return p;
+      }
+      function submit() {
+        var p = update();
+        if (!p.key) return;
+        var existing = contacts[p.key];
+        if (existing) {
+          closeSheet();
+          if (existing.type === 1 || existing.type === 3) openConversation("d:" + p.key);
+          return;
+        }
+        var nm = p.from ? p.name : name.value.trim(), tp = p.from ? p.type : +type.value;
+        var err = nameError(nm);
+        if (err) { info.className = "msg-line bad"; info.textContent = err; (p.from ? input : name).focus(); return; }
+        add.disabled = true;
+        info.className = "msg-line";
+        info.textContent = "Adding…";
+        apiJson("contact-add", { key: p.key, type: tp }, nm).then(loadContacts).then(function () {
+          closeSheet();
+          if (tp === 1 || tp === 3) { openConversation("d:" + p.key); return; }
+          // repeaters and sensors can't be chatted with: show where they are listed
+          showTab("contacts");
+          $("contactSearch").value = nm;
+          renderContacts();
+        }).catch(function (e) {
+          add.disabled = false;
+          info.className = "msg-line bad";
+          info.textContent = "Couldn't add it: " + e.message;
+        });
+      }
+      input.addEventListener("input", update);
+      name.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+      update();
+
+      box.appendChild(el("hr"));
+      box.appendChild(el("h4", "", "Add a channel"));
+      var cs = el("div", "stack");
+      box.appendChild(cs);
+      var cname = el("input");
+      cname.placeholder = "#hashtag, or a private channel's name";
+      cname.setAttribute("aria-label", "Channel name");
+      var secret = el("input");
+      secret.placeholder = "Secret: 32 hex digits (private channels only)";
+      secret.setAttribute("aria-label", "Channel secret");
+      secret.setAttribute("autocomplete", "off");
+      secret.setAttribute("autocapitalize", "off");
+      secret.spellcheck = false;
+      var cinfo = el("div", "msg-line");
+      cinfo.setAttribute("aria-live", "polite");
+      // MeshCore's companion protocol has no notice for channel changes: an app reads the channels when it connects.
+      if (state && state.appConnected) cs.appendChild(el("p", "note", "A MeshCore app is connected to the radio: it shows a new channel once it reconnects."));
+      cs.appendChild(cname);
+      cs.appendChild(secret);
+      cs.appendChild(cinfo);
+      var cadd = sheetButton(cs, "Add channel", "", function () {
+        var n = cname.value.trim(), sec = secret.value.replace(/\s+/g, "");
+        var bad = !n ? "Enter the channel's name."
+          : sec && !/^[0-9a-f]{32}$/i.test(sec) ? "The secret is 32 hexadecimal digits."
+          : !sec && n.charAt(0) !== "#" ? "Hashtag channels start with #. A private channel needs its secret." : "";
+        if (bad) { cinfo.className = "msg-line bad"; cinfo.textContent = bad; return; }
+        cadd.disabled = true;
+        cinfo.className = "msg-line";
+        cinfo.textContent = "Adding…";
+        apiJson("channel-add", null, sec ? n + "\n" + sec : n).then(function (r) {
+          closeSheet();
+          return loadState().then(function () { openConversation("c:" + r.i); });
+        }).catch(function (e) {
+          cadd.disabled = false;
+          cinfo.className = "msg-line bad";
+          cinfo.textContent = "Couldn't add it: " + e.message;
+        });
+      });
+      var foot = el("div", "stack");
+      foot.style.marginTop = "14px";
+      box.appendChild(foot);
+      sheetButton(foot, "Cancel", "", closeSheet);
+    });
+  }
 
   // ---------- contacts
   var TYPES = { 1: "Companion", 2: "Repeater", 3: "Room", 4: "Sensor" };
@@ -753,12 +1200,19 @@ nav button[aria-pressed=true]{background:var(--active)}
       info.appendChild(el("div", "preview", (TYPES[c.type] || "Node") + " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard)));
       row.appendChild(badge);
       row.appendChild(info);
+      holdable(row, function () { rowMenu("d:" + c.key); });
+      var more = el("button", "", "⋯");
+      more.type = "button";
+      more.title = "Options for " + c.name;
+      more.setAttribute("aria-label", "Options for " + c.name);
+      more.addEventListener("click", function () { rowMenu("d:" + c.key); });
       if (c.type === 1 || c.type === 3) {
         var b = el("button", "", "Message");
         b.type = "button";
         b.addEventListener("click", function () { openConversation("d:" + c.key); });
         row.appendChild(b);
       }
+      row.appendChild(more);
       box.appendChild(row);
     });
     if (!list.length) box.appendChild(el("div", "empty", contactList.length ? "No matches." : "No contacts yet. Send an advert from Settings so others can find you."));
@@ -778,8 +1232,65 @@ nav button[aria-pressed=true]{background:var(--active)}
       : "No network set." + (w.setupNetwork ? " You're on the setup network." : "");
     if (document.activeElement !== $("wifiSsid") && !$("wifiSsid").value) $("wifiSsid").value = w.ssid;
     $("setupAp").checked = w.setupNetworkAllowed;
+    renderAutoAdd();
     $("fwInfo").textContent = "Running " + state.version + ". Message history on the device: " + state.historySize + " messages.";
   }
+  // Which nodes the radio saves when it hears them advertise (MeshCore's auto-add settings).
+  var aaEdited = false;
+  (function () {
+    for (var v = 0; v <= 9; v++) {
+      var o = el("option", "", v === 0 ? "at any distance" : v === 1 ? "directly (no repeaters between)" : "up to " + (v - 1) + " hop" + (v === 2 ? "" : "s") + " away");
+      o.value = String(v);
+      $("aaHops").appendChild(o);
+    }
+  })();
+  function aaBoxes() { return Array.prototype.slice.call($("aaTypes").querySelectorAll("input")); }
+  function aaRule() {
+    var manual = $("aaManual").checked, hops = +$("aaHops").value;
+    var names = aaBoxes().filter(function (b) { return b.checked; }).map(function (b) { return b.parentNode.textContent.trim().toLowerCase(); });
+    var near = hops === 1 ? " heard directly" : hops > 1 ? " heard within " + (hops - 1) + " hop" + (hops === 2 ? "" : "s") : "";
+    if (!manual) return "The radio saves every node it hears advertise" + near + ".";
+    if (!names.length) return "The radio saves no nodes by itself. Add contacts with ＋ in Chats.";
+    var list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+    return "The radio only saves " + list + near + "; other nodes it hears aren't saved.";
+  }
+  function syncAutoAdd() {
+    var manual = $("aaManual").checked;
+    aaBoxes().forEach(function (b) { b.disabled = !manual; });
+    $("aaTypes").style.opacity = manual ? "" : ".55";
+    $("aaRule").textContent = aaRule();
+  }
+  function renderAutoAdd() {
+    var a = state.autoAdd;
+    $("contactsSettings").classList.toggle("hidden", !a);
+    if (!a) return;  // firmware from before these settings were offered
+    var full = state.contacts >= state.maxContacts;
+    $("contactsInfo").textContent = state.contacts + " of " + state.maxContacts + " contacts saved on the radio." + (!full ? ""
+      : a.config & 1 ? " The list is full: new ones replace the oldest that aren't favourites."
+      : " The list is full: remove some, or turn on replacing below, to save new ones.");
+    if (aaEdited) return;
+    $("aaManual").checked = a.manual;
+    aaBoxes().forEach(function (b) { b.checked = (a.config & +b.dataset.bit) !== 0; });
+    if (!$("aaHops").querySelector('option[value="' + a.hops + '"]')) {
+      var o = el("option", "", "up to " + (a.hops - 1) + " hops away");
+      o.value = String(a.hops);
+      $("aaHops").appendChild(o);
+    }
+    $("aaHops").value = String(a.hops);
+    $("aaOverwrite").checked = (a.config & 1) !== 0;
+    syncAutoAdd();
+  }
+  [$("aaManual"), $("aaHops"), $("aaOverwrite")].concat(aaBoxes()).forEach(function (x) {
+    x.addEventListener("change", function () { aaEdited = true; syncAutoAdd(); });
+  });
+  $("saveAutoAdd").addEventListener("click", function () {
+    var config = $("aaOverwrite").checked ? 1 : 0;
+    aaBoxes().forEach(function (b) { if (b.checked) config |= +b.dataset.bit; });
+    show("autoAddOut", apiJson("autoadd", { manual: $("aaManual").checked ? 1 : 0, config: config, hops: $("aaHops").value }, "").then(function () {
+      aaEdited = false;
+      return loadState().then(function () { return "Saved."; });
+    })).catch(function () {});
+  });
   function show(id, p) {
     $(id).textContent = "…";
     return p.then(function (t) { $(id).textContent = String(t).replace(/^> ?/, ""); return t; })

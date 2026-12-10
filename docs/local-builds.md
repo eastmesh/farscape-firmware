@@ -1,6 +1,6 @@
 # Build and Flash
 
-There are no prebuilt releases yet, so you build the firmware from source. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
+There are no releases yet. Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). It holds `<build>.bin`, for updating from the page, and `<build>-merged.bin`, for flashing at `0x0` after a full erase. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
 
 ## Setup
 
@@ -57,6 +57,8 @@ The page's source is in `src/helpers/web/companion/`. After changing it, regener
 python3 tools/build-companion-panel.py
 python3 tools/build-companion-panel.py --check   # fails if the header is out of date
 ```
+
+The header holds the pages gzipped (about a quarter of their size), and the device sends them as they are with `Content-Encoding: gzip`.
 
 Try the page without a device, with made-up contacts and traffic, at `http://127.0.0.1:8080/` (password `password`):
 

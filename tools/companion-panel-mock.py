@@ -22,6 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES = ROOT / "src/helpers/web/companion"
 MAX_TEXT_LEN = 160
 HISTORY = 400
+MAX_CONTACTS = 350
 
 lock = threading.Lock()
 dev = {
@@ -35,6 +36,10 @@ dev = {
     "ssid": "HomeNet",
     "setup_allowed": True,
     "channels": [{"i": 0, "name": "Public"}, {"i": 1, "name": "#local"}],
+    "manual_add": False,
+    "app_connected": False,
+    "autoadd_config": 0,
+    "autoadd_hops": 0,
     "history": [],
 }
 NAMES = ["Alice", "Bob 🚲", "Desk Node", "Hilltop Repeater", "Cafe Room", "Weather Sensor", "Carol"]
@@ -176,7 +181,10 @@ class Handler(BaseHTTPRequestHandler):
                              "setupNetwork": not connected, "setupNetworkAllowed": dev["setup_allowed"]},
                     "defaultPassword": dev["password"] == "password", "historySize": HISTORY,
                     "limits": {"direct": MAX_TEXT_LEN, "channel": MAX_TEXT_LEN - len(dev["name"].encode()) - 2},
-                    "contacts": len(CONTACTS), "channels": dev["channels"]})
+                    "contacts": len(CONTACTS), "maxContacts": MAX_CONTACTS, "appConnected": dev["app_connected"],
+                    "autoAdd": {"manual": dev["manual_add"], "config": dev["autoadd_config"],
+                                "hops": dev["autoadd_hops"]},
+                    "channels": dev["channels"]})
             if not post and op == "contacts":
                 off = int(arg("offset", 0))
                 items = CONTACTS[off:off + 4]  # small pages, to exercise paging
@@ -184,7 +192,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"total": len(CONTACTS), "items": items, "next": nxt})
             if not post and op == "messages":
                 since = int(arg("since", 0))
-                items = sorted((m for m in dev["history"] if m["rev"] > since), key=lambda m: m["rev"])
+                items = sorted((({"seq": m["seq"], "rev": m["rev"], "del": True} if m.get("del") else m)
+                                for m in dev["history"] if m["rev"] > since), key=lambda m: m["rev"])
                 more = len(items) > 25
                 items = items[:25]
                 cursor = items[-1]["rev"] if items else since
@@ -216,6 +225,59 @@ class Handler(BaseHTTPRequestHandler):
                 i = int(arg("i", -1))
                 dev["channels"] = [c for c in dev["channels"] if c["i"] != i]
                 return self.send(200, {"ok": True})
+            if post and op == "contact-add":
+                key, typ, name = (arg("key") or "").lower(), arg("type", "0"), body.decode("utf-8", "replace")
+                if len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
+                    return self.send(400, {"error": "public key must be 64 hex digits"})
+                if typ not in ("1", "2", "3", "4"):
+                    return self.send(400, {"error": "type must be 1 to 4"})
+                if not 1 <= len(body) <= 31 or any(ord(ch) < 0x20 for ch in name):
+                    return self.send(400, {"error": "name must be 1 to 31 bytes of UTF-8"})
+                if key == "0" * 64 or key == dev["key"]:
+                    return self.send(400, {"error": "that public key can't be added"})
+                if any(c["key"] == key for c in CONTACTS):
+                    return self.send(409, {"error": "already in your contacts"})
+                if len(CONTACTS) >= MAX_CONTACTS:
+                    return self.send(409, {"error": "the contact list is full"})
+                CONTACTS.append({"key": key, "name": name, "type": int(typ), "heard": 0, "direct": False, "fav": False})
+                return self.send(200, {"ok": True})
+            if post and op == "contact-remove":
+                key = (arg("key") or "").lower()
+                if not any(c["key"] == key for c in CONTACTS):
+                    return self.send(404, {"error": "no such contact"})
+                CONTACTS[:] = [c for c in CONTACTS if c["key"] != key]
+                return self.send(200, {"ok": True})
+            if post and op == "history-clear":
+                to = arg("to", "")
+                if to.startswith("c") and to[1:].isdigit():
+                    match = lambda m: m.get("ch") == int(to[1:])
+                elif to.startswith("d") and len(to) == 65:
+                    match = lambda m: m.get("peer") == to[1:].lower()
+                else:
+                    return self.send(400, {"error": "bad conversation"})
+                n = 0
+                for m in dev["history"]:
+                    if not m.get("del") and match(m):
+                        for k in [k for k in m if k not in ("seq", "rev", "ts", "out")]:
+                            del m[k]
+                        m["del"] = True
+                        touch(m)
+                        n += 1
+                return self.send(200, {"ok": True, "cleared": n})
+            if post and op == "autoadd":
+                try:
+                    manual = arg("manual")
+                    config = int(arg("config", dev["autoadd_config"]))
+                    hops = int(arg("hops", dev["autoadd_hops"]))
+                except ValueError:
+                    return self.send(400, {"error": "bad settings"})
+                if manual is None:
+                    return self.send(400, {"error": "missing settings"})
+                if not (0 <= config <= 31 and 0 <= hops <= 64):
+                    return self.send(400, {"error": "bad settings"})
+                dev["manual_add"] = manual == "1"
+                dev["autoadd_config"], dev["autoadd_hops"] = config, hops
+                return self.send(200, {"ok": True})
             if post and op in ("advert", "clock"):
                 return self.send(200, {"ok": True})
         self.send(404, b"Unknown op", "text/plain")
@@ -226,7 +288,9 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--quiet", action="store_true", help="no made-up traffic")
     ap.add_argument("--seed", type=int, help="repeatable made-up data (for screenshots)")
+    ap.add_argument("--app-connected", action="store_true", help="report a MeshCore app as connected")
     args = ap.parse_args()
+    dev["app_connected"] = args.app_connected
     if args.seed is not None:
         random.seed(args.seed)
         for c in CONTACTS:
