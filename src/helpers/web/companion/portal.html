@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Farscape</title>
+<link rel="icon" type="image/png" href="/favicon.ico">
+<style>
+:root{--ink:#ebeff2;--muted:#b8c4cd;--surface:#202326;--input:#262e33;--border:#52616b;--body:#13171a;--accent:#7cdbc2;--accent-ink:#0d1f1a;--ok:#7cdbc2}
+@media (prefers-color-scheme:light){:root{--ink:#1c2328;--muted:#4f5d66;--surface:#ffffff;--input:#f2f5f7;--border:#b9c4cc;--body:#e9eef1;--accent:#1f7a66;--accent-ink:#ffffff;--ok:#1f7a66}}
+html{min-height:100%}
+body{margin:0;min-height:100%;background:var(--body);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px;box-sizing:border-box}
+main{max-width:420px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;box-sizing:border-box}
+h1{margin:0 0 4px;font:600 28px/1.2 Georgia,"Times New Roman",serif;letter-spacing:.02em}
+h2{margin:22px 0 6px;font-size:17px}
+p{margin:0 0 10px;color:var(--muted);font-size:15px}
+p b{color:var(--ink)}
+.lead{margin-bottom:4px}
+a.button,button{display:block;width:100%;box-sizing:border-box;font:inherit;font-weight:600;border-radius:10px;min-height:44px;padding:10px 12px;text-align:center;text-decoration:none;cursor:pointer}
+a.button,button.primary{background:var(--accent);color:var(--accent-ink);border:0}
+button{background:var(--input);color:var(--ink);border:1px solid var(--border)}
+.copy{display:flex;margin:6px 0 8px}
+.copy input{flex:1;min-width:0;min-height:44px;box-sizing:border-box;font:inherit;background:var(--input);color:var(--ink);border:1px solid var(--border);border-radius:10px 0 0 10px;padding:10px 12px}
+.copy button{width:auto;border-radius:0 10px 10px 0;border-left:0;padding:10px 16px}
+#copied{min-height:20px;font-size:14px;color:var(--ok);margin:0}
+form{margin:22px 0 0}
+.done{display:none}
+.is-done .done{display:block}
+.is-done .not-done{display:none}
+.done-head{color:var(--ok)}
+</style>
+</head>
+<body>
+<main id="main">
+  <h1>Farscape</h1>
+  <p class="lead not-done">You've joined this radio's setup network. It doesn't reach the internet.</p>
+  <p class="lead done done-head"><b>All set.</b> You can close this window.</p>
+
+  <div class="not-done">
+    <h2>Set up Wi-Fi</h2>
+    <p>Sign in, then go to <b>Settings → Wi-Fi</b> to put the radio on your home network.</p>
+    <a class="button" href="/">Sign in and set up Wi-Fi</a>
+  </div>
+
+  <h2>Chat in your browser</h2>
+  <p class="not-done">This window is only for joining the network, and it forgets your sign-in when it closes. To chat, open this address in Safari, Chrome or another browser:</p>
+  <p class="done">To chat, open this address in Safari, Chrome or another browser:</p>
+  <div class="copy"><input id="addr" readonly value="http://192.168.4.1/" aria-label="The radio's address"><button id="copy" type="button">Copy</button></div>
+  <p id="copied" role="status"></p>
+  <p>On an iPhone or iPad, in Safari tap <b>Share → Add to Home Screen</b> and it opens with one tap next time.</p>
+
+  <form class="not-done" method="post" action="/portal">
+    <input type="hidden" name="done" value="1">
+    <button class="primary" type="submit">Done</button>
+    <p style="margin-top:8px">Your phone then stays on this network without asking again.</p>
+  </form>
+</main>
+<script>
+(function () {
+  var main = document.getElementById("main");
+  if (/[?&]done=1/.test(location.search)) main.className = "is-done";
+  var addr = document.getElementById("addr");
+  if (location.host) addr.value = "http://" + location.host + "/";
+  var said = document.getElementById("copied");
+  function fallback() {
+    addr.focus();
+    addr.setSelectionRange(0, addr.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    said.textContent = ok ? "Copied." : "Press and hold the address to copy it.";
+  }
+  document.getElementById("copy").addEventListener("click", function () {
+    // The clipboard API needs HTTPS, which this page doesn't have; the old way works here.
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(addr.value).then(function () { said.textContent = "Copied."; }, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
+</body>
+</html>

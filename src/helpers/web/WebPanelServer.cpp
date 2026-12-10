@@ -8,9 +8,12 @@
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <string.h>
+#include <strings.h>
 #include <Update.h>
 
+#include "CaptivePortal.h"
 #include "EastMeshFavicon.h"
 
 // The Farscape companion's pages, served over plain HTTP on port 80. Without TLS there is
@@ -123,12 +126,88 @@ esp_err_t sendGzipPage(httpd_req_t* req, const uint8_t* data, size_t len) {
 }
 
 
+// ---------- captive portal (the open setup network)
 
+// What a phone's connectivity check expects once it has pressed Done on the landing page,
+// so it treats the network as signed in and stays on it without asking again.
+struct ProbeAnswer {
+  const char* path;
+  const char* status;
+  const char* type;
+  const char* body;
+};
+constexpr const char* kAppleSuccess = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>";
+constexpr ProbeAnswer kProbeAnswers[] = {
+  {"/hotspot-detect.html", "200 OK", "text/html", kAppleSuccess},  // iPhone, iPad, Mac
+  {"/library/test/success.html", "200 OK", "text/html", kAppleSuccess},
+  {"/generate_204", "204 No Content", nullptr, ""},  // Android, ChromeOS
+  {"/gen_204", "204 No Content", nullptr, ""},
+  {"/connecttest.txt", "200 OK", "text/plain", "Microsoft Connect Test"},  // Windows
+  {"/ncsi.txt", "200 OK", "text/plain", "Microsoft NCSI"},
+  {"/success.txt", "200 OK", "text/plain", "success\n"},  // Firefox
+  {"/canonical.html", "200 OK", "text/html",
+   "<meta http-equiv=\"refresh\" content=\"0;url=https://support.mozilla.org/kb/captive-portal\"/>"},
+};
+
+// True when the request's path (before any query) is `path`.
+bool uriPathIs(const char* uri, const char* path) {
+  const size_t n = strlen(path);
+  return strncmp(uri, path, n) == 0 && (uri[n] == 0 || uri[n] == '?');
+}
+
+bool endsWith(const char* text, const char* tail) {
+  const size_t a = strlen(text), b = strlen(tail);
+  return a >= b && strcasecmp(text + a - b, tail) == 0;
+}
+
+// The IPv4 address at one end of a socket, in network byte order, or 0. The server's
+// sockets are IPv6 ones, so IPv4 peers show up as IPv4-mapped addresses.
+uint32_t socketIpv4(int fd, bool peer) {
+  struct sockaddr_storage addr;
+  socklen_t len = sizeof(addr);
+  memset(&addr, 0, sizeof(addr));
+  const int rc = peer ? getpeername(fd, reinterpret_cast<struct sockaddr*>(&addr), &len)
+                      : getsockname(fd, reinterpret_cast<struct sockaddr*>(&addr), &len);
+  if (rc != 0) {
+    return 0;
+  }
+  if (addr.ss_family == AF_INET) {
+    return reinterpret_cast<struct sockaddr_in*>(&addr)->sin_addr.s_addr;
+  }
+#if LWIP_IPV6
+  if (addr.ss_family == AF_INET6) {
+    const uint8_t* b = reinterpret_cast<struct sockaddr_in6*>(&addr)->sin6_addr.s6_addr;
+    static const uint8_t kMapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+    if (memcmp(b, kMapped, sizeof(kMapped)) == 0) {
+      uint32_t ip;
+      memcpy(&ip, b + 12, 4);
+      return ip;
+    }
+  }
+#endif
+  return 0;
+}
+
+void formatIpv4(uint32_t ip, char* out, size_t out_size) {
+  const uint8_t* b = reinterpret_cast<const uint8_t*>(&ip);
+  snprintf(out, out_size, "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+}
+
+esp_err_t sendRedirect(httpd_req_t* req, const char* status, const char* location) {
+  httpd_resp_set_status(req, status);
+  httpd_resp_set_hdr(req, "Location", location);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  markCloseAfterSend(req);
+  return finishAndClose(req, httpd_resp_send(req, nullptr, 0));
+}
+
+void noGlobalContextFree(void*) {
+}
 
 }  // namespace
 
 WebPanelServer::WebPanelServer()
-    : _runner(nullptr), _server(nullptr), _token{0}, _last_activity_ms(0),
+    : _runner(nullptr), _portal(nullptr), _server(nullptr), _token{0}, _last_activity_ms(0),
       _start_deferred_count(0), _restart_count(0), _route_context{this} {
 }
 
@@ -158,7 +237,7 @@ bool WebPanelServer::start() {
   http.server_port = 80;
   // Plain sockets are cheap, so a few browsers can stay connected at once.
   http.max_open_sockets = 4;
-  http.max_uri_handlers = 12;
+  http.max_uri_handlers = 14;
   http.max_resp_headers = 6;
   http.backlog_conn = 2;
   http.recv_wait_timeout = 15;
@@ -168,6 +247,9 @@ bool WebPanelServer::start() {
   // the sockets and every later connect is reset (Firefox PR_CONNECT_RESET_ERROR).
   http.lru_purge_enable = true;
   http.stack_size = kWebServerStackSize;
+  // For the not-found handler, which gets no route context. Owned elsewhere, so not freed on stop.
+  http.global_user_ctx = this;
+  http.global_user_ctx_free_fn = &noGlobalContextFree;
   esp_err_t rc = httpd_start(&_server, &config);
   if (rc != ESP_OK) {
     _server = nullptr;
@@ -200,6 +282,12 @@ bool WebPanelServer::start() {
   httpd_register_uri_handler(_server, &eink_post_uri);
   httpd_register_uri_handler(_server, &eink_stamp_uri);
   httpd_register_uri_handler(_server, &eink_css_uri);
+  // The captive portal's landing page, and everything else (a phone's connectivity check).
+  httpd_uri_t portal_uri = {.uri = "/portal", .method = HTTP_GET, .handler = &WebPanelServer::handlePortal, .user_ctx = &_route_context};
+  httpd_uri_t portal_done_uri = {.uri = "/portal", .method = HTTP_POST, .handler = &WebPanelServer::handlePortalDone, .user_ctx = &_route_context};
+  httpd_register_uri_handler(_server, &portal_uri);
+  httpd_register_uri_handler(_server, &portal_done_uri);
+  httpd_register_err_handler(_server, HTTPD_404_NOT_FOUND, &WebPanelServer::handleNotFound);
 
 
   WEB_PANEL_LOG("server started t=%lu on http://%s/", static_cast<unsigned long>(millis()), WiFi.localIP().toString().c_str());
@@ -267,11 +355,92 @@ esp_err_t WebPanelServer::handleIndex(httpd_req_t* req) {
   if (ctx == nullptr || ctx->self == nullptr) {
     return httpd_resp_send_500(req);
   }
+  esp_err_t portal_rc = ESP_OK;
+  if (ctx->self->answerPortalRequest(req, &portal_rc)) {
+    return portal_rc;
+  }
   ctx->self->noteActivity();
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   markCloseAfterSend(req);
   return finishAndClose(req, sendGzipPage(req, kCompanionPanelLoginGz, kCompanionPanelLoginGzLen));
+}
+
+esp_err_t WebPanelServer::handlePortal(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  markCloseAfterSend(req);
+  return finishAndClose(req, sendGzipPage(req, kCompanionPanelPortalGz, kCompanionPanelPortalGzLen));
+}
+
+// Done on the landing page: from now on this phone's connectivity check is told it's online.
+esp_err_t WebPanelServer::handlePortalDone(httpd_req_t* req) {
+  auto* ctx = static_cast<RouteContext*>(req->user_ctx);
+  if (ctx != nullptr && ctx->self != nullptr && ctx->self->isPortalRequest(req)) {
+    ctx->self->_portal->markDone(socketIpv4(httpd_req_to_sockfd(req), true));
+  }
+  return sendRedirect(req, "303 See Other", "/portal?done=1");
+}
+
+esp_err_t WebPanelServer::handleNotFound(httpd_req_t* req, httpd_err_code_t error) {
+  auto* self = static_cast<WebPanelServer*>(httpd_get_global_user_ctx(req->handle));
+  esp_err_t rc = ESP_OK;
+  if (self != nullptr && self->answerPortalRequest(req, &rc)) {
+    return rc;
+  }
+  markCloseAfterSend(req);
+  return finishAndClose(req, httpd_resp_send_err(req, error, "Not found"));
+}
+
+bool WebPanelServer::isPortalRequest(httpd_req_t* req) const {
+  if (_portal == nullptr || !_portal->isActive()) {
+    return false;
+  }
+  const uint32_t local = socketIpv4(httpd_req_to_sockfd(req), false);
+  return local != 0 && local == _portal->apIp();
+}
+
+bool WebPanelServer::answerPortalRequest(httpd_req_t* req, esp_err_t* rc) {
+  if (!isPortalRequest(req)) {
+    return false;
+  }
+  char host[64] = {0};
+  const esp_err_t host_rc = httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+  if (host_rc != ESP_OK && host_rc != ESP_ERR_HTTPD_RESULT_TRUNC) {
+    host[0] = 0;  // none given
+  }
+  char* colon = strchr(host, ':');
+  if (colon != nullptr) {
+    *colon = 0;
+  }
+  char ap[16];
+  formatIpv4(_portal->apIp(), ap, sizeof(ap));
+  if (host[0] == 0 || strcmp(host, ap) == 0 || endsWith(host, ".local")) {
+    return false;  // asked for the device itself: carry on as usual
+  }
+
+  const int fd = httpd_req_to_sockfd(req);
+  char location[40];
+  if (_portal->isDone(socketIpv4(fd, true))) {
+    const bool apple = endsWith(host, "apple.com") || endsWith(host, "appleiphonecell.com");
+    for (const ProbeAnswer& probe : kProbeAnswers) {
+      if (uriPathIs(req->uri, probe.path) || (apple && probe.body == kAppleSuccess)) {
+        httpd_resp_set_status(req, probe.status);
+        if (probe.type != nullptr) {
+          httpd_resp_set_type(req, probe.type);
+        }
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        markCloseAfterSend(req);
+        *rc = finishAndClose(req, httpd_resp_send(req, probe.body, HTTPD_RESP_USE_STRLEN));
+        return true;
+      }
+    }
+    snprintf(location, sizeof(location), "http://%s/", ap);  // somewhere typed in: the device instead
+  } else {
+    snprintf(location, sizeof(location), "http://%s/portal", ap);
+  }
+  *rc = sendRedirect(req, "302 Found", location);
+  return true;
 }
 
 esp_err_t WebPanelServer::handleFavicon(httpd_req_t* req) {
@@ -742,7 +911,7 @@ void WebPanelServer::noteActivity() {
 #else
 
 WebPanelServer::WebPanelServer()
-    : _runner(nullptr) {
+    : _runner(nullptr), _portal(nullptr) {
 }
 
 void WebPanelServer::setCommandRunner(WebPanelCommandRunner* runner) {

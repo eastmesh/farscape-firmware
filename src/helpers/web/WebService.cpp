@@ -18,6 +18,7 @@ WebService::WebService()
     : _fs(nullptr), _prefs{}, _runner(nullptr), _network(nullptr), _suspended_for_ota(false), _last_start_attempt_ms(0),
       _last_heal_ms(0), _last_heal_check_ms(0) {
   WebPrefsStore::setDefaults(_prefs);
+  _panel.setCaptivePortal(&_portal);
 }
 
 void WebService::begin(FILESYSTEM* fs) {
@@ -28,6 +29,7 @@ void WebService::begin(FILESYSTEM* fs) {
 void WebService::end() {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   _panel.stop();
+  _portal.update(false, 0);
 #endif
 }
 
@@ -35,6 +37,7 @@ void WebService::suspendForOTA() {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   _suspended_for_ota = true;
   _panel.stop();
+  _portal.update(false, 0);
 #endif
 }
 
@@ -47,6 +50,7 @@ void WebService::prepareForOTAStart() {
 void WebService::loop() {
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   ensureWebServer();
+  updatePortal();
   const unsigned long now_ms = millis();
   if (_panel.isRunning() && _panel.shouldAutoLock(now_ms)) {
     _panel.lockSession();
@@ -130,6 +134,13 @@ void WebService::ensureWebServer() {
   }
   _last_start_attempt_ms = now_ms;
   _panel.start();
+}
+
+// The captive portal runs only on the open setup network, while the web server is up.
+// The network kept on with a password is left alone: phones would be asked every time they join.
+void WebService::updatePortal() {
+  const bool want = _panel.isRunning() && _network != nullptr && _network->isSetupApOpen();
+  _portal.update(want, want ? static_cast<uint32_t>(WiFi.softAPIP()) : 0);
 }
 
 void WebService::healIfStarved(unsigned long now_ms) {

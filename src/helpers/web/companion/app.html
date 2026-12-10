@@ -94,6 +94,11 @@ nav button[aria-pressed=true]{background:var(--active)}
 .out-line{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;margin-top:8px;min-height:18px}
 .warnbar{background:#ffcc80;color:#1c1400;padding:6px 12px;font-size:14px;display:none}
 .warnbar a{color:inherit;font-weight:700}
+.movedbar{background:var(--surface);border-bottom:1px solid var(--ok);padding:6px 12px;font-size:14px;display:none;align-items:center;gap:8px;flex-wrap:wrap}
+.movedbar .text{flex:1;min-width:12em}
+.movedbar a{color:var(--ok);font-weight:700;word-break:break-all}
+.movedbar button{min-height:30px;padding:3px 10px}
+.wifi-moved a{color:var(--ok);font-weight:700}
 .contact{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
 .contact .info{flex:1;min-width:0}
 .contact .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -181,6 +186,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     </nav>
   </header>
   <div class="warnbar" id="pwbar">This device still uses the default password. <a href="#" id="pwlink">Change it in Settings</a>.</div>
+  <div class="movedbar" id="movedbar" role="status"><span class="text" id="movedText"></span><button id="movedCopy">Copy address</button><button id="movedClose" aria-label="Hide">✕</button></div>
 
   <div class="main" id="chats">
     <aside class="side">
@@ -419,6 +425,56 @@ nav button[aria-pressed=true]{background:var(--active)}
     else { p.className = "pill warn"; p.textContent = "No Wi-Fi"; }
   }
 
+  // On the setup network once the radio has joined Wi-Fi: say where to find it there.
+  var movedHidden = "";
+  try { movedHidden = sessionStorage.getItem("farscape-moved-hidden") || ""; } catch (e) {}
+  function homeAddress() {
+    var w = state && state.wifi;
+    return w && w.connected && w.ip ? "http://" + w.ip + "/" : "";
+  }
+  function renderMoved() {
+    var w = state.wifi, addr = homeAddress(), host = location.hostname;
+    // Shown when this page came in some other way than the home network (the setup network).
+    var show = !!addr && w.setupNetwork && host !== w.ip && !/\.local$/i.test(host) && movedHidden !== addr;
+    $("movedbar").style.display = show ? "flex" : "none";
+    if (!show) return;
+    var t = $("movedText");
+    t.textContent = (w.apAlways ? "The radio is also on " : "The radio is now on ") + w.ssid + " at ";
+    var a = document.createElement("a");
+    a.href = addr; a.textContent = addr;
+    t.appendChild(a);
+    t.appendChild(document.createTextNode(w.apAlways ? "."
+      : ". Join " + w.ssid + " and open it there. This setup network closes soon after you leave."));
+  }
+  function copyText(text, done) {
+    function old() {
+      var box = document.createElement("textarea");
+      box.value = text; box.setAttribute("readonly", "");
+      box.style.position = "fixed"; box.style.top = "0"; box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select(); box.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(box);
+      done(ok);
+    }
+    // The clipboard API needs HTTPS; on the device's plain HTTP the old way does the work.
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, old);
+    else old();
+  }
+  $("movedCopy").addEventListener("click", function () {
+    var b = $("movedCopy");
+    copyText(homeAddress(), function (ok) {
+      b.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(function () { b.textContent = "Copy address"; }, 2000);
+    });
+  });
+  $("movedClose").addEventListener("click", function () {
+    movedHidden = homeAddress();
+    try { sessionStorage.setItem("farscape-moved-hidden", movedHidden); } catch (e) {}
+    $("movedbar").style.display = "none";
+  });
+
   function loadState() {
     return apiJson("state").then(function (s) {
       online = true;
@@ -426,6 +482,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       $("node").textContent = s.name;
       $("pwbar").style.display = s.defaultPassword ? "block" : "none";
       setPill();
+      renderMoved();
       // Without network time, give the device this browser's clock.
       var now = Math.floor(Date.now() / 1000);
       if (!s.wifi.connected && Math.abs(s.time - now) > 120) apiJson("clock", { t: now }, "").catch(function () {});
@@ -1239,7 +1296,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var r = state.radio;
     $("radioInfo").textContent = r.freq + " MHz · BW " + r.bw + " kHz · SF" + r.sf + " · CR " + r.cr + " · " + r.tx + " dBm · key " + state.key.slice(0, 8) + "…";
     var w = state.wifi;
-    $("wifiInfo").textContent = w.connected ? "Connected to " + w.ssid + " at " + w.ip + "."
+    $("wifiInfo").textContent = w.connected ? "Connected to " + w.ssid + " at http://" + w.ip + "/."
       : w.ssid ? "Trying to connect to " + w.ssid + "." + (w.setupNetwork ? " The setup network is open." : "")
       : "No network set." + (w.setupNetwork ? " You're on the setup network." : "");
     if (document.activeElement !== $("wifiSsid") && !$("wifiSsid").value) $("wifiSsid").value = w.ssid;
@@ -1379,10 +1436,45 @@ nav button[aria-pressed=true]{background:var(--active)}
     var ssid = $("wifiSsid").value.trim(), pwd = $("wifiPwd").value;
     if (!ssid) { $("wifiOut").textContent = "Enter the network name."; return; }
     if (!confirm("Connect the device to " + ssid + "? This page may lose the device while it changes network.")) return;
-    show("wifiOut", cli("set wifi.pwd " + pwd).then(function () { return cli("set wifi.ssid " + ssid); })).then(function () { $("wifiPwd").value = ""; }).catch(function () {});
+    show("wifiOut", cli("set wifi.pwd " + pwd).then(function () { return cli("set wifi.ssid " + ssid); })).then(function (r) {
+      $("wifiPwd").value = "";
+      if (!/^Err/.test(r)) watchWifi(ssid);
+    }).catch(function () {});
   });
+  // After Save and connect, keep asking until the radio is on the new network, then show its
+  // address there. The page can lose the radio for a moment while it changes channel.
+  var wifiWatch = 0;
+  function watchWifi(ssid) {
+    var id = ++wifiWatch, until = Date.now() + 90000;
+    $("wifiOut").textContent = "Connecting to " + ssid + "…";
+    function check() {
+      if (id !== wifiWatch) return;
+      loadState().then(function () {
+        if (id !== wifiWatch) return;
+        var w = state.wifi, out = $("wifiOut");
+        if (w.ssid === ssid && w.connected && w.ip) {
+          var addr = "http://" + w.ip + "/";
+          out.textContent = "Connected to " + ssid + ". On that network the radio is at ";
+          var a = document.createElement("a");
+          a.href = addr; a.textContent = addr;
+          out.appendChild(a);
+          out.appendChild(document.createTextNode("."));
+          out.className = "out-line wifi-moved";
+          return;
+        }
+        if (Date.now() > until) {
+          out.textContent = "Not connected to " + ssid + " yet. Check the network name and password.";
+          return;
+        }
+        setTimeout(check, 3000);
+      });
+    }
+    $("wifiOut").className = "out-line";
+    setTimeout(check, 3000);
+  }
   $("forgetWifi").addEventListener("click", function () {
     if (!confirm("Forget the Wi-Fi network? The device opens its setup network instead.")) return;
+    wifiWatch++;
     show("wifiOut", cli("set wifi.clear")).then(function () { $("wifiSsid").value = ""; }).catch(function () {});
   });
   $("setupAp").addEventListener("change", function () {

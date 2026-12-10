@@ -81,13 +81,22 @@ None of these builds has been tested on hardware yet. They all compile, except t
 
 1. Flash the build and power the radio.
 2. With no Wi-Fi saved, it opens an open network called **Farscape-XXXX** (`XXXX` is the start of its public key). Join it.
-3. Open `http://192.168.4.1/`.
+3. Most phones, tablets and laptops then show a sign-in window with the radio's landing page (see [The setup network's sign-in page](#the-setup-networks-sign-in-page)). Tap **Sign in and set up Wi-Fi**. If nothing pops up, open `http://192.168.4.1/`.
 4. Sign in with the password **password**.
-5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The device moves to your network and the setup network closes.
-6. Find the device's new address from your router, or open `http://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
+5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The page waits for the device to join, then shows its address on your network, such as `http://192.168.1.50/`, with a bar at the top to copy it. The setup network stays up a few minutes for anyone still on it, then closes.
+6. Join your network again and open that address. You can also find it from your router, or open `http://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
 7. Change the web password in **Settings → Web password**. The page reminds you until you do.
 
 If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
+
+### The setup network's sign-in page
+
+While the open setup network is up, the device answers every name lookup on it with its own address, so a phone's "is there internet?" check reaches the radio, and the phone shows its sign-in window ("Sign in to network" on Android) with the landing page. Any web address typed on the setup network also leads there.
+
+- The landing page links to the sign-in for Wi-Fi setup, and gives the address to open for chatting, with a **Copy** button.
+- The sign-in window is a cut-down browser: an iPhone or iPad forgets your sign-in when it closes, and it may close when you switch apps. Setting up Wi-Fi works there; for chatting, open `http://192.168.4.1/` in Safari, Chrome or another browser. In Safari, **Share → Add to Home Screen** makes it one tap next time.
+- **Done** tells the device that this phone is finished: from then on, its check is told the network works, so it stays on the setup network without asking again. The device remembers that by the phone's address until the setup network closes.
+- The network kept on with a password (below) doesn't do this, so phones aren't asked every time they join it.
 
 ### Keeping the device's own network on
 
@@ -180,12 +189,12 @@ Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
 
 ## Working on the page
 
-The page's source is `src/helpers/web/companion/login.html` and `app.html`. After editing them, run:
+The page's source is `src/helpers/web/companion/login.html`, `app.html` and `portal.html` (the setup network's landing page). After editing them, run:
 
 ```bash
 python3 tools/build-companion-panel.py
 ```
 
-to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). The mock answers the same requests as the firmware, with made-up contacts and traffic.
+to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). The mock answers the same requests as the firmware, with made-up contacts and traffic. With `--setup-network` it starts with no Wi-Fi saved, as on the setup network: `/portal` is the landing page, and requests sent with another site's `Host` header (a phone's check, such as `curl -H 'Host: captive.apple.com' http://127.0.0.1:8080/hotspot-detect.html`) get the captive portal's answers. After **Save and connect** it takes a few seconds to "join" and keeps the setup network up for five minutes.
 
 The page avoids features missing from Safari 15 (iOS 15), such as `<dialog>`, `color-mix()` and `dvh` units, and falls back where `requestSubmit()` is missing.

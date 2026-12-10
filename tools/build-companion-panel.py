@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bake the Farscape companion web pages into src/helpers/web/CompanionPanelHtml.h.
 
-Edit src/helpers/web/companion/login.html and app.html, then run:
+Edit src/helpers/web/companion/login.html, app.html and portal.html (the setup
+network's landing page), then run:
 
     python3 tools/build-companion-panel.py
 
@@ -19,7 +20,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src/helpers/web/companion"
 OUT = ROOT / "src/helpers/web/CompanionPanelHtml.h"
-PAGES = [("kCompanionPanelLoginGz", "login.html"), ("kCompanionPanelAppGz", "app.html")]
+PAGES = [("kCompanionPanelLoginGz", "login.html"), ("kCompanionPanelAppGz", "app.html"),
+         ("kCompanionPanelPortalGz", "portal.html")]
 
 
 def c_array(name: str, data: bytes) -> str:

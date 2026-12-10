@@ -4,6 +4,7 @@
 #include <helpers/IdentityStore.h>
 #include <helpers/NetworkStateProvider.h>
 
+#include "CaptivePortal.h"
 #include "WebPanelServer.h"
 #include "WebPrefs.h"
 
@@ -30,6 +31,7 @@ public:
 private:
 #if defined(ESP_PLATFORM) && WITH_WEB_PANEL
   void ensureWebServer();
+  void updatePortal();
   void healIfStarved(unsigned long now_ms);
 #endif
   bool savePrefs();
@@ -39,6 +41,7 @@ private:
   WebPanelCommandRunner* _runner;
   NetworkStateProvider* _network;
   WebPanelServer _panel;
+  CaptivePortal _portal;
   bool _suspended_for_ota;
   unsigned long _last_start_attempt_ms;
   unsigned long _last_heal_ms;

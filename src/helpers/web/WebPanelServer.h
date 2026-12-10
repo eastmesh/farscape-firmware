@@ -36,11 +36,14 @@ public:
   }
 };
 
+class CaptivePortal;
+
 class WebPanelServer {
 public:
   WebPanelServer();
 
   void setCommandRunner(WebPanelCommandRunner* runner);
+  void setCaptivePortal(CaptivePortal* portal) { _portal = portal; }
   bool start();
   void stop(bool clear_session = true);
   bool isRunning() const;
@@ -67,6 +70,7 @@ private:
   };
 
   WebPanelCommandRunner* _runner;
+  CaptivePortal* _portal;
   httpd_handle_t _server;
   char _token[33];
   volatile unsigned long _last_activity_ms;  // written by the httpd task, read by the main loop
@@ -85,6 +89,15 @@ private:
   static esp_err_t handleEinkPost(httpd_req_t* req);
   static esp_err_t handleEinkStamp(httpd_req_t* req);
   static esp_err_t handleEinkCss(httpd_req_t* req);
+  static esp_err_t handlePortal(httpd_req_t* req);
+  static esp_err_t handlePortalDone(httpd_req_t* req);
+  static esp_err_t handleNotFound(httpd_req_t* req, httpd_err_code_t error);
+
+  // Captive portal: true when the request came over the open setup network while the portal runs.
+  bool isPortalRequest(httpd_req_t* req) const;
+  // A request on the setup network for another site's address (a phone's connectivity check,
+  // or a name typed in): answered here, as handled. False to carry on as usual.
+  bool answerPortalRequest(httpd_req_t* req, esp_err_t* rc);
 
   bool readRequestBody(httpd_req_t* req, char* buffer, size_t buffer_size) const;
   void refreshToken();
@@ -94,5 +107,6 @@ private:
   void noteActivity();
 #else
   WebPanelCommandRunner* _runner;
+  CaptivePortal* _portal;
 #endif
 };

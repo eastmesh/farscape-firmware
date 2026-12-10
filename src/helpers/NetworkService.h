@@ -49,6 +49,7 @@ public:
   bool setSetupApEnabled(bool enabled);
   bool isSetupApEnabled() const { return _prefs.setup_ap_off == 0; }
   bool isSetupApActive() const override { return _setup_ap_active; }
+  bool isSetupApOpen() const override { return _setup_ap_active && !isApAlways(); }
   void formatSetupApReply(char* reply, size_t reply_size) const;
   const char* getSetupApSsid() const { return _setup_ap_ssid; }
   // Keep the device's network up even while Wi-Fi works, with a WPA/WPA2 password (8 to 63

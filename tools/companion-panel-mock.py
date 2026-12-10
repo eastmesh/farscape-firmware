@@ -3,7 +3,9 @@
 
     python3 tools/companion-panel-mock.py [--port 8080]
 
-then open http://127.0.0.1:8080/ and sign in with "password". It serves
+then open http://127.0.0.1:8080/ and sign in with "password". With --setup-network it
+starts with no Wi-Fi saved, as on the open setup network, and answers phones'
+connectivity checks the way the captive portal does (landing page at /portal). It serves
 src/helpers/web/companion/*.html straight from disk (reload to see edits) and answers
 the same /login, /api/command and /api/farscape requests as the firmware, with made-up
 contacts and a message heard every few seconds. Not used by the firmware build.
@@ -39,6 +41,10 @@ dev = {
     "setup_allowed": True,
     "ap_always": False,
     "ap_pwd": "",
+    "connect_at": 0,      # when a newly saved Wi-Fi counts as connected (a few seconds, as on a device)
+    "linger_until": 0,    # the setup network stays up a while for whoever set Wi-Fi up from it
+    "setup_network": False,
+    "portal_done": set(),
     "tz": 0,
     "channels": [{"i": 0, "name": "Public"}, {"i": 1, "name": "#local"}],
     "manual_add": False,
@@ -72,6 +78,31 @@ def add(**m):
 def touch(m):
     dev["rev"] += 1
     m["rev"] = dev["rev"]
+
+
+def wifi_connected():
+    return bool(dev["ssid"]) and time.time() >= dev["connect_at"]
+
+
+def setup_network_up():
+    if dev["ap_always"]:
+        return True
+    return dev["setup_allowed"] and (not wifi_connected() or time.time() < dev["linger_until"])
+
+
+# ---------- the captive portal: what a phone's connectivity check gets back, as WebPanelServer.cpp answers it
+APPLE_SUCCESS = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"
+PROBES = {
+    "/hotspot-detect.html": (200, "text/html", APPLE_SUCCESS),
+    "/library/test/success.html": (200, "text/html", APPLE_SUCCESS),
+    "/generate_204": (204, None, ""),
+    "/gen_204": (204, None, ""),
+    "/connecttest.txt": (200, "text/plain", "Microsoft Connect Test"),
+    "/ncsi.txt": (200, "text/plain", "Microsoft NCSI"),
+    "/success.txt": (200, "text/plain", "success\n"),
+    "/canonical.html": (200, "text/html",
+                        '<meta http-equiv="refresh" content="0;url=https://support.mozilla.org/kb/captive-portal"/>'),
+}
 
 
 def chatter():
@@ -406,14 +437,51 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def portal_answer(self, path):
+        """As WebPanelServer::answerPortalRequest: True when answered. The mock has no setup
+        network, so any Host other than its own address (127.0.0.1, localhost) counts as
+        another site's while --setup-network is on and the setup network is up."""
+        if not dev["setup_network"] or not setup_network_up():
+            return False
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        own = self.server.server_address[0]
+        if not host or host in (own, "localhost") or host.endswith(".local"):
+            return False
+        port = self.server.server_address[1]
+        if self.client_address[0] in dev["portal_done"]:
+            apple = host.endswith("apple.com") or host.endswith("appleiphonecell.com")
+            probe = PROBES.get(path) or (PROBES["/hotspot-detect.html"] if apple else None)
+            if probe:
+                code, ctype, text = probe
+                if code == 204:
+                    self.send_response(204)
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                else:
+                    self.send(code, text.encode(), ctype)
+                return True
+            where = "http://%s:%d/" % (own, port)
+        else:
+            where = "http://%s:%d/portal" % (own, port)
+        self.send_response(302)
+        self.send_header("Location", where)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return self.rfile.read(n) if n else b""
 
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/" and self.portal_answer(url.path):
+            return
         if url.path == "/":
             return self.send(200, (PAGES / "login.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/portal":
+            return self.send(200, (PAGES / "portal.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/app":
             return self.send(200, (PAGES / "app.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/favicon.ico":
@@ -435,11 +503,17 @@ class Handler(BaseHTTPRequestHandler):
                 c = parse_qs(url.query).get("c", [""])[0]
                 return self.send(200, eink_stamp(eink_entries(tracks), find_track(tracks, c), int(time.time()),
                                                  dev["tz"]), "text/plain; charset=utf-8")
+        if self.portal_answer(url.path):
+            return
         self.send(404, b"Not found", "text/plain")
 
     def do_POST(self):
         url = urlparse(self.path)
         body = self.body()
+        if url.path == "/portal":
+            if dev["setup_network"] and setup_network_up():
+                dev["portal_done"].add(self.client_address[0])
+            return self.redirect("/portal?done=1")
         if url.path == "/login":
             if body.decode() != dev["password"]:
                 return self.send(401, b"Bad password", "text/plain")
@@ -476,7 +550,11 @@ class Handler(BaseHTTPRequestHandler):
                 dev["name"] = cmd[9:][:31]
                 return "OK"
             if cmd.startswith("set wifi.ssid "):
+                was_up = setup_network_up()
                 dev["ssid"] = cmd[14:]
+                dev["connect_at"] = time.time() + 4
+                # as on a device: the setup network stays a few minutes for whoever is on it
+                dev["linger_until"] = time.time() + 300 if was_up else 0
                 return "OK - connecting to " + dev["ssid"]
             if cmd.startswith("set wifi.pwd"):
                 return "OK"
@@ -532,13 +610,13 @@ class Handler(BaseHTTPRequestHandler):
         arg = lambda k, d=None: q.get(k, [d])[0]
         with lock:
             if not post and op == "state":
-                connected = bool(dev["ssid"])
+                connected = wifi_connected()
                 return self.send(200, {
                     "boot": dev["boot"], "rev": dev["rev"], "name": dev["name"], "key": dev["key"],
                     "time": int(time.time()), "version": "v1.19.0-mock",
                     "radio": {"freq": 915.0, "bw": 250.0, "sf": 10, "cr": 5, "tx": 22},
                     "wifi": {"ssid": dev["ssid"], "connected": connected, "ip": "192.168.1.50" if connected else "",
-                             "setupNetwork": not connected or dev["ap_always"],
+                             "setupNetwork": setup_network_up(),
                              "setupNetworkAllowed": dev["setup_allowed"], "apName": "Farscape-" + dev["key"][:4].upper(),
                              "apAlways": dev["ap_always"], "apPassword": len(dev["ap_pwd"]) >= 8},
                     "tz": dev["tz"],
@@ -652,8 +730,13 @@ def main():
     ap.add_argument("--quiet", action="store_true", help="no made-up traffic")
     ap.add_argument("--seed", type=int, help="repeatable made-up data (for screenshots)")
     ap.add_argument("--app-connected", action="store_true", help="report a MeshCore app as connected")
+    ap.add_argument("--setup-network", action="store_true",
+                    help="start with no Wi-Fi saved, on the setup network, with its captive portal")
     args = ap.parse_args()
     dev["app_connected"] = args.app_connected
+    if args.setup_network:
+        dev["setup_network"] = True
+        dev["ssid"] = ""
     if args.seed is not None:
         random.seed(args.seed)
         for c in CONTACTS:
