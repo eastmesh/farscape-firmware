@@ -988,7 +988,8 @@ nav button[aria-pressed=true]{background:var(--active)}
     }).catch(function (err) { alert("Couldn't delete it: " + err.message); });
   }
   function removeChannel(key) {
-    if (!confirm("Remove " + convTitle(key) + " from the device? Its messages stay here until you delete them.")) return;
+    if (!confirm("Remove " + convTitle(key) + " from the device? Its messages stay here until you delete them."
+      + (state && state.appConnected ? " A MeshCore app that's connected still lists it until it reconnects." : ""))) return;
     apiJson("channel-remove", { i: key.slice(2) }, "").then(function () {
       if (current === key) closeConversation();
       return loadState();
@@ -1143,6 +1144,8 @@ nav button[aria-pressed=true]{background:var(--active)}
       secret.spellcheck = false;
       var cinfo = el("div", "msg-line");
       cinfo.setAttribute("aria-live", "polite");
+      // MeshCore's companion protocol has no notice for channel changes: an app reads the channels when it connects.
+      if (state && state.appConnected) cs.appendChild(el("p", "note", "A MeshCore app is connected to the radio: it shows a new channel once it reconnects."));
       cs.appendChild(cname);
       cs.appendChild(secret);
       cs.appendChild(cinfo);

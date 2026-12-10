@@ -17,6 +17,11 @@ constexpr uint32_t kMinSaneEpoch = 1735689600;  // 2025-01-01
   #define LAZY_CONTACTS_WRITE_DELAY 5000
 #endif
 
+// Companion protocol notices (MyMesh.cpp's PUSH_CODE_NEW_ADVERT and PUSH_CODE_CONTACT_DELETED), so a MeshCore app
+// that is connected hears about contacts added or removed here, as it does when the radio adds or replaces one.
+constexpr uint8_t kPushNewContact = 0x8A;
+constexpr uint8_t kPushContactDeleted = 0x8F;
+
 // Appends JSON into a fixed buffer. Once something does not fit, `full` is set and
 // nothing more is written; callers commit whole items with mark()/rewind().
 class Json {
@@ -166,6 +171,7 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw("}");
     j.raw(","); j.key("contacts"); j.i32(getNumContacts());
     j.raw(","); j.key("maxContacts"); j.i32(MAX_CONTACTS);
+    j.raw(","); j.key("appConnected"); j.boolean(_serial->isConnected());
     j.raw(","); j.key("autoAdd"); j.raw("{");
     j.key("manual"); j.boolean((_prefs.manual_add_contacts & 1) != 0);
     j.raw(","); j.key("config"); j.u32(_prefs.autoadd_config);
@@ -442,6 +448,7 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
       return true;
     }
     dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    if (_serial->isConnected()) writeContactRespFrame(kPushNewContact, c);
     j.raw("{\"ok\":true}");
     return true;
   }
@@ -461,6 +468,11 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     }
     _store->deleteBlobByKey(key, PUB_KEY_SIZE);
     dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    if (_serial->isConnected()) {
+      out_frame[0] = kPushContactDeleted;
+      memcpy(&out_frame[1], key, PUB_KEY_SIZE);
+      _serial->writeFrame(out_frame, 1 + PUB_KEY_SIZE);
+    }
     j.raw("{\"ok\":true}");
     return true;
   }

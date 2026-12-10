@@ -125,6 +125,8 @@ The device's clock is set from network time while it's on your Wi-Fi. On the set
 
 The MeshCore apps can still connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware. Messages they send and receive also appear in the web page's history. A message is removed from the device's queue once an app collects it, but stays in the web history.
 
+Contacts and channels are stored once on the radio, so the page and the apps share them. A contact added or removed on the page shows up in a connected app straight away. MeshCore's companion protocol has no notice for channel changes, so a connected app shows a channel added or removed on the page once it reconnects (the page says so when an app is connected).
+
 ## CLI
 
 These work from the CLI in a MeshCore app and from the serial rescue console.

@@ -37,6 +37,7 @@ dev = {
     "setup_allowed": True,
     "channels": [{"i": 0, "name": "Public"}, {"i": 1, "name": "#local"}],
     "manual_add": False,
+    "app_connected": False,
     "autoadd_config": 0,
     "autoadd_hops": 0,
     "history": [],
@@ -180,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                              "setupNetwork": not connected, "setupNetworkAllowed": dev["setup_allowed"]},
                     "defaultPassword": dev["password"] == "password", "historySize": HISTORY,
                     "limits": {"direct": MAX_TEXT_LEN, "channel": MAX_TEXT_LEN - len(dev["name"].encode()) - 2},
-                    "contacts": len(CONTACTS), "maxContacts": MAX_CONTACTS,
+                    "contacts": len(CONTACTS), "maxContacts": MAX_CONTACTS, "appConnected": dev["app_connected"],
                     "autoAdd": {"manual": dev["manual_add"], "config": dev["autoadd_config"],
                                 "hops": dev["autoadd_hops"]},
                     "channels": dev["channels"]})
@@ -287,7 +288,9 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--quiet", action="store_true", help="no made-up traffic")
     ap.add_argument("--seed", type=int, help="repeatable made-up data (for screenshots)")
+    ap.add_argument("--app-connected", action="store_true", help="report a MeshCore app as connected")
     args = ap.parse_args()
+    dev["app_connected"] = args.app_connected
     if args.seed is not None:
         random.seed(args.seed)
         for c in CONTACTS:
