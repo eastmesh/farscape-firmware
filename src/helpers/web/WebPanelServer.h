@@ -25,6 +25,15 @@ public:
     (void)is_post; (void)op; (void)query; (void)body; (void)body_len; (void)reply; (void)reply_size; (void)status;
     return false;
   }
+  // The e-reader page (/eink), for builds that serve one. Called on the httpd task once the request
+  // is signed in. `what` is one of the Eink* values; `token` is the session, for the page's forms.
+  // Writes HTML into `reply`, or for status 303 the address to go to. Return false if there's no such page.
+  enum { EinkPage = 0, EinkStamp = 1, EinkPost = 2 };
+  virtual bool handleEink(int what, const char* query, const char* body, const char* token, char* reply,
+                          size_t reply_size, int* status) {
+    (void)what; (void)query; (void)body; (void)token; (void)reply; (void)reply_size; (void)status;
+    return false;
+  }
 };
 
 class WebPanelServer {
@@ -72,10 +81,16 @@ private:
   static esp_err_t handleCommand(httpd_req_t* req);
   static esp_err_t handleFirmwareUpdate(httpd_req_t* req);
   static esp_err_t handleFarscapeApi(httpd_req_t* req);
+  static esp_err_t handleEink(httpd_req_t* req);
+  static esp_err_t handleEinkPost(httpd_req_t* req);
+  static esp_err_t handleEinkStamp(httpd_req_t* req);
+  static esp_err_t handleEinkCss(httpd_req_t* req);
 
   bool readRequestBody(httpd_req_t* req, char* buffer, size_t buffer_size) const;
   void refreshToken();
   bool isAuthorized(httpd_req_t* req) const;
+  bool hasSessionCookie(httpd_req_t* req) const;
+  esp_err_t sendEinkSignIn(httpd_req_t* req, const char* error);
   void noteActivity();
 #else
   WebPanelCommandRunner* _runner;

@@ -84,16 +84,22 @@ public:
   const FarscapeMsg* historyAt(int i) const;  // 0 = oldest
   bool isDefaultPassword() const;
   NetworkService& network() { return _network; }
+  // Time zone for the e-reader page, in minutes east of UTC.
+  int tzMinutes() const { return _tz_minutes; }
 
   // WebPanelCommandRunner (called on the httpd task)
   void runWebCommand(const char* command, char* reply, size_t reply_size) override;
   const char* getWebAdminPassword() const override { return _password; }
   bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len, char* reply,
                     size_t reply_size, int* status) override;
+  bool handleEink(int what, const char* query, const char* body, const char* token, char* reply, size_t reply_size,
+                  int* status) override;
 
 private:
   struct Job {
     bool is_cli;
+    int eink;  // -1, or which e-reader page request
+    const char* token;
     bool is_post;
     const char* op;
     const char* query;
@@ -112,6 +118,8 @@ private:
   void touch(FarscapeMsg* m);
   bool loadPassword();
   bool savePassword(const char* pwd);
+  void loadTimeZone();
+  bool saveTimeZone(int minutes);
   void syncClockFromNetwork();
 
   FILESYSTEM* _fs;
@@ -126,6 +134,7 @@ private:
   uint32_t _rev;
   uint32_t _boot_id;
   char _password[33];
+  int _tz_minutes;
   unsigned long _last_clock_check;
   uint32_t _last_deadline_check;
 

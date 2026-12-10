@@ -50,6 +50,13 @@ public:
   bool isSetupApEnabled() const { return _prefs.setup_ap_off == 0; }
   bool isSetupApActive() const override { return _setup_ap_active; }
   void formatSetupApReply(char* reply, size_t reply_size) const;
+  const char* getSetupApSsid() const { return _setup_ap_ssid; }
+  // Keep the device's network up even while Wi-Fi works, with a WPA/WPA2 password (8 to 63
+  // characters) so old devices that only know WPA can join too. Needs a password first.
+  bool setApAlways(bool always);
+  bool isApAlways() const { return _prefs.ap_always != 0 && hasApPassword(); }
+  bool setApPassword(const char* pwd);  // "" clears it (refused while always is on)
+  bool hasApPassword() const { return strlen(_prefs.ap_pwd) >= 8; }
 
 private:
 #if defined(ESP_PLATFORM)
@@ -66,6 +73,7 @@ private:
 #endif
   static bool isValidNtpServer(const char* server);
   bool savePrefs();
+  void restartSetupAp();
 
   FILESYSTEM* _fs;
   NetworkPrefs _prefs;
@@ -81,6 +89,7 @@ private:
   unsigned long _sta_down_since;
   unsigned long _sta_up_since;
   unsigned long _setup_ap_last_attempt;
+  unsigned long _sta_paused_at;
   // Connectivity watchdog: _wd_gateway_seen and _wd_probe_pending are shared with
   // the lwIP tcpip thread; _wd_gateway_ip is only written while no probe is pending.
   std::atomic<bool> _wd_gateway_seen;

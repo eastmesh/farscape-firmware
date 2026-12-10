@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Farscape</title>
+<script>if (!window.fetch || !window.Promise || !window.sessionStorage) location.replace("/eink");</script>
 <link rel="icon" type="image/png" href="/favicon.ico">
 <style>
 :root{--ink:#ebeff2;--muted:#b8c4cd;--surface:#202326;--input:#262e33;--border:#52616b;--body:#13171a;--accent:#7cdbc2;--accent-ink:#0d1f1a;--bad:#ff8a80}
@@ -22,6 +23,7 @@ button{background:var(--accent);color:var(--accent-ink);border:0;font-weight:600
 button[disabled]{opacity:.6;cursor:default}
 #status{min-height:20px;margin-top:12px;font-size:14px;color:var(--bad)}
 small{display:block;margin-top:16px;color:var(--muted);font-size:13px}
+small a{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -35,6 +37,7 @@ small{display:block;margin-top:16px;color:var(--muted);font-size:13px}
   </form>
   <div id="status" role="alert"></div>
   <small>A new device's password is <b>password</b>. You can change it in Settings.</small>
+  <small>On an e-reader or an old browser, use the <a href="/eink">e-reader page</a>.</small>
 </main>
 <script>
 (function(){

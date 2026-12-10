@@ -84,6 +84,7 @@ nav button[aria-pressed=true]{background:var(--active)}
 .page{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
 .page section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 auto 14px;max-width:640px}
 .page h3{margin:0 0 10px;font-size:15px}
+.page h4{margin:18px 0 8px;font-size:14px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
 .row label{min-width:120px;color:var(--muted);font-size:14px}
 .row label.check{min-width:0;display:flex;gap:8px;align-items:center;color:var(--ink)}
@@ -260,6 +261,17 @@ nav button[aria-pressed=true]{background:var(--active)}
         <div class="row"><label class="check"><input type="checkbox" id="setupAp"> Open a setup network when Wi-Fi can't connect</label></div>
         <p class="note">After you change Wi-Fi the device moves to the new network. Find it again from your router, or at the setup network's address if it can't connect.</p>
         <div class="out-line" id="wifiOut"></div>
+        <h4>The device's own network</h4>
+        <div class="row"><label class="check"><input type="checkbox" id="apAlways"> Keep it on, even when Wi-Fi works</label></div>
+        <div class="row indent"><label for="apPwd">Its password</label><input id="apPwd" type="password" maxlength="63" autocomplete="new-password" placeholder="8 to 63 characters"><button id="saveAp">Save</button></div>
+        <p class="note" id="apInfo"></p>
+        <div class="out-line" id="apOut"></div>
+      </section>
+      <section>
+        <h3>E-reader page</h3>
+        <p class="note">A plain black-and-white page for e-readers and old browsers (a Kindle or a PSP, say) is at <a href="/eink" target="_blank">/eink</a>. It signs in with the same password. Its times use this time zone.</p>
+        <div class="row" style="margin-top:10px"><label for="tzSel">Time zone</label><select id="tzSel"></select><button id="saveTz">Save</button></div>
+        <div class="out-line" id="tzOut"></div>
       </section>
       <section id="contactsSettings">
         <h3>Contacts</h3>
@@ -1231,10 +1243,70 @@ nav button[aria-pressed=true]{background:var(--active)}
       : w.ssid ? "Trying to connect to " + w.ssid + "." + (w.setupNetwork ? " The setup network is open." : "")
       : "No network set." + (w.setupNetwork ? " You're on the setup network." : "");
     if (document.activeElement !== $("wifiSsid") && !$("wifiSsid").value) $("wifiSsid").value = w.ssid;
-    $("setupAp").checked = w.setupNetworkAllowed;
+    $("setupAp").checked = w.setupNetworkAllowed || !!w.apAlways;
+    $("setupAp").disabled = !!w.apAlways;
+    renderOwnNetwork(w);
+    renderTimeZone();
     renderAutoAdd();
     $("fwInfo").textContent = "Running " + state.version + ". Message history on the device: " + state.historySize + " messages.";
   }
+  // The device's own network, kept on with a WPA/WPA2 password so old devices can join it too.
+  var apEdited = false;
+  function renderOwnNetwork(w) {
+    var name = w.apName || "the device's network";
+    $("apInfo").textContent = w.apAlways
+      ? name + " stays on, with WPA/WPA2 so devices that only know WPA (a PSP, say) can join. On it, the device is at 192.168.4.1."
+      : "It's called " + name + ". Turned on, it stays up with a password, so phones, e-readers and old devices that only know WPA (a PSP, say) can reach the radio wherever it is. On it, the device is at 192.168.4.1.";
+    $("apPwd").placeholder = w.apPassword ? "Saved" : "8 to 63 characters";
+    if (!apEdited) $("apAlways").checked = !!w.apAlways;
+  }
+  $("apAlways").addEventListener("change", function () { apEdited = true; });
+  $("saveAp").addEventListener("click", function () {
+    var w = state.wifi, pwd = $("apPwd").value, on = $("apAlways").checked;
+    if (pwd && (pwd.length < 8 || /[^\x20-\x7e]/.test(pwd))) { $("apOut").textContent = "Use 8 to 63 letters, digits or symbols."; return; }
+    if (on && !pwd && !w.apPassword) { $("apOut").textContent = "Choose a password for it first."; $("apPwd").focus(); return; }
+    if (on && !w.apAlways && !confirm("Keep " + (w.apName || "the device's network") + " on? Anyone with its password can use the radio's MeshCore app connection, so choose one you don't use elsewhere.")) return;
+    function run(command) {
+      return cli(command).then(function (r) { if (/^Err/.test(r)) throw new Error(r.replace(/^Err - /, "")); return r; });
+    }
+    var steps = Promise.resolve();
+    if (pwd) steps = steps.then(function () { return run("set setup.ap.pwd " + pwd); });
+    if (on !== !!w.apAlways) steps = steps.then(function () { return run(on ? "set setup.ap always" : "set setup.ap on"); });
+    show("apOut", steps.then(function () {
+      $("apPwd").value = "";
+      apEdited = false;
+      return loadState().then(function () { return "Saved."; });
+    })).catch(function () {});
+  });
+  // Time zone for the e-reader page, which the device draws itself.
+  function tzLabel(m) {
+    var a = Math.abs(m);
+    return "UTC" + (m < 0 ? "\u2212" : "+") + Math.floor(a / 60) + ":" + (a % 60 < 10 ? "0" : "") + (a % 60);
+  }
+  var tzEdited = false;
+  (function () {
+    var here = -new Date().getTimezoneOffset();
+    for (var m = -12 * 60; m <= 14 * 60; m += 15) {
+      if (m % 60 && [-570, -210, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825].indexOf(m) < 0 && m !== here) continue;
+      var o = el("option", "", tzLabel(m) + (m === here ? " (this browser)" : ""));
+      o.value = String(m);
+      $("tzSel").appendChild(o);
+    }
+  })();
+  function renderTimeZone() {
+    if (tzEdited || state.tz === undefined) return;
+    $("tzSel").value = String(state.tz);
+  }
+  $("tzSel").addEventListener("change", function () { tzEdited = true; });
+  $("saveTz").addEventListener("click", function () {
+    var m = +$("tzSel").value, a = Math.abs(m);
+    var v = (m < 0 ? "-" : "+") + Math.floor(a / 60) + ":" + (a % 60 < 10 ? "0" : "") + (a % 60);
+    show("tzOut", cli("set web.tz " + v).then(function (r) {
+      tzEdited = false;
+      return loadState().then(function () { return /^Err/.test(r) ? r : "Saved."; });
+    })).catch(function () {});
+  });
+
   // Which nodes the radio saves when it hears them advertise (MeshCore's auto-add settings).
   var aaEdited = false;
   (function () {

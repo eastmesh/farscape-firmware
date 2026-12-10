@@ -69,6 +69,7 @@ grep -ho '^\[env:[^]]*' variants/*/platformio.ini | cut -c6-
 
 - `examples/companion_radio/FarscapeWeb.h`, `FarscapeWeb.cpp`: Wi-Fi (`NetworkService`), the web server (`WebService`), message history, main-loop hand-off, web companion CLI
 - `examples/companion_radio/MyMeshWeb.cpp`: `/api/farscape` JSON API
+- `examples/companion_radio/MyMeshEink.cpp`, `src/helpers/web/EinkPage.*`: the e-reader page (`/eink`), drawn on the device; `EinkPage` is plain C++ with native tests in `test/test_eink_page`, and the mock has a Python copy to keep in step
 - `examples/companion_radio/MyMesh.cpp`, `main.cpp`: `FARSCAPE_WEB` hooks (history, ACKs, CLI, deferred TCP/mDNS start)
 - `src/helpers/web/companion/`: page source; `src/helpers/web/CompanionPanelHtml.h` is generated from it
 - `src/helpers/web/WebPanelServer.cpp`, `WebService.cpp`: HTTP server, sign-in, firmware upload

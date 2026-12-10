@@ -17,6 +17,7 @@
 // no ~40 KB session to fit in internal RAM, which leaves that RAM for message history.
 // The pages are stored gzipped (see tools/build-companion-panel.py).
 #include "CompanionPanelHtml.h"
+#include "EinkPage.h"
 
 namespace {
 
@@ -36,6 +37,13 @@ constexpr size_t kWebQueryBufferSize = 160;
 constexpr size_t kWebPageChunkSize = 768;
 constexpr size_t kWebFirmwareChunkSize = 4096;
 constexpr unsigned long kWebIdleTimeoutMs = WEB_PANEL_IDLE_TIMEOUT_MS;
+#ifndef FARSCAPE_EINK_REPLY_SIZE
+  #define FARSCAPE_EINK_REPLY_SIZE 10240
+#endif
+constexpr size_t kEinkReplySize = FARSCAPE_EINK_REPLY_SIZE;
+constexpr size_t kEinkBodySize = 1024;     // a reply form: 160 bytes of text, URL-encoded, and the other fields
+constexpr size_t kEinkSignInSize = 1536;
+constexpr const char* kSessionCookie = "farscape";
 
   #define WEB_PANEL_LOG(...) do { } while (0)
 
@@ -150,8 +158,8 @@ bool WebPanelServer::start() {
   http.server_port = 80;
   // Plain sockets are cheap, so a few browsers can stay connected at once.
   http.max_open_sockets = 4;
-  http.max_uri_handlers = 8;
-  http.max_resp_headers = 4;
+  http.max_uri_handlers = 12;
+  http.max_resp_headers = 6;
   http.backlog_conn = 2;
   http.recv_wait_timeout = 15;
   http.send_wait_timeout = 15;
@@ -183,6 +191,15 @@ bool WebPanelServer::start() {
   httpd_uri_t farscape_post_uri = {.uri = "/api/farscape", .method = HTTP_POST, .handler = &WebPanelServer::handleFarscapeApi, .user_ctx = &_route_context};
   httpd_register_uri_handler(_server, &farscape_get_uri);
   httpd_register_uri_handler(_server, &farscape_post_uri);
+  // The e-reader page, for browsers without JavaScript: signs in with a cookie instead of a header.
+  httpd_uri_t eink_uri = {.uri = "/eink", .method = HTTP_GET, .handler = &WebPanelServer::handleEink, .user_ctx = &_route_context};
+  httpd_uri_t eink_post_uri = {.uri = "/eink", .method = HTTP_POST, .handler = &WebPanelServer::handleEinkPost, .user_ctx = &_route_context};
+  httpd_uri_t eink_stamp_uri = {.uri = "/eink/stamp", .method = HTTP_GET, .handler = &WebPanelServer::handleEinkStamp, .user_ctx = &_route_context};
+  httpd_uri_t eink_css_uri = {.uri = "/eink.css", .method = HTTP_GET, .handler = &WebPanelServer::handleEinkCss, .user_ctx = &_route_context};
+  httpd_register_uri_handler(_server, &eink_uri);
+  httpd_register_uri_handler(_server, &eink_post_uri);
+  httpd_register_uri_handler(_server, &eink_stamp_uri);
+  httpd_register_uri_handler(_server, &eink_css_uri);
 
 
   WEB_PANEL_LOG("server started t=%lu on http://%s/", static_cast<unsigned long>(millis()), WiFi.localIP().toString().c_str());
@@ -493,6 +510,192 @@ esp_err_t WebPanelServer::handleFarscapeApi(httpd_req_t* req) {
   freeScratchBuffer(body);
   freeScratchBuffer(reply);
   return rc;
+}
+
+esp_err_t WebPanelServer::sendEinkSignIn(httpd_req_t* req, const char* error) {
+  char* page = allocScratchBuffer(kEinkSignInSize);
+  if (page == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  const size_t len = eink::renderSignIn(error, page, kEinkSignInSize);
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  markCloseAfterSend(req);
+  esp_err_t rc = httpd_resp_send(req, page, len);
+  freeScratchBuffer(page);
+  return finishAndClose(req, rc);
+}
+
+esp_err_t WebPanelServer::handleEinkCss(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/css; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+  markCloseAfterSend(req);
+  return finishAndClose(req, httpd_resp_send(req, eink::kStyle, HTTPD_RESP_USE_STRLEN));
+}
+
+esp_err_t WebPanelServer::handleEink(httpd_req_t* req) {
+  auto* ctx = static_cast<RouteContext*>(req->user_ctx);
+  if (ctx == nullptr || ctx->self == nullptr || ctx->self->_runner == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  WebPanelServer* self = ctx->self;
+  if (!self->hasSessionCookie(req)) {
+    return self->sendEinkSignIn(req, nullptr);
+  }
+  char query[kWebQueryBufferSize];
+  query[0] = 0;
+  const size_t query_len = httpd_req_get_url_query_len(req);
+  if (query_len > 0 && query_len < sizeof(query)) {
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+  }
+  char* page = allocScratchBuffer(kEinkReplySize);
+  if (page == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  self->noteActivity();
+  page[0] = 0;
+  int status = 200;
+  esp_err_t rc;
+  if (!self->_runner->handleEink(WebPanelCommandRunner::EinkPage, query, nullptr, self->_token, page, kEinkReplySize,
+                                 &status)) {
+    rc = httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
+  } else {
+    if (status == 503) httpd_resp_set_status(req, "503 Service Unavailable");
+    httpd_resp_set_type(req, status == 200 ? "text/html; charset=utf-8" : "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    rc = httpd_resp_send(req, page, HTTPD_RESP_USE_STRLEN);
+  }
+  freeScratchBuffer(page);
+  return rc;
+}
+
+esp_err_t WebPanelServer::handleEinkStamp(httpd_req_t* req) {
+  auto* ctx = static_cast<RouteContext*>(req->user_ctx);
+  if (ctx == nullptr || ctx->self == nullptr || ctx->self->_runner == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  WebPanelServer* self = ctx->self;
+  if (!self->hasSessionCookie(req)) {
+    return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+  }
+  char query[kWebQueryBufferSize];
+  query[0] = 0;
+  const size_t query_len = httpd_req_get_url_query_len(req);
+  if (query_len > 0 && query_len < sizeof(query)) {
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+  }
+  self->noteActivity();
+  char stamp[64];
+  stamp[0] = 0;
+  int status = 200;
+  if (!self->_runner->handleEink(WebPanelCommandRunner::EinkStamp, query, nullptr, self->_token, stamp, sizeof(stamp),
+                                 &status) || status != 200) {
+    return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Try again");
+  }
+  httpd_resp_set_type(req, "text/plain; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, stamp, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t WebPanelServer::handleEinkPost(httpd_req_t* req) {
+  auto* ctx = static_cast<RouteContext*>(req->user_ctx);
+  if (ctx == nullptr || ctx->self == nullptr || ctx->self->_runner == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  WebPanelServer* self = ctx->self;
+  if (req->content_len <= 0 || req->content_len >= static_cast<int>(kEinkBodySize)) {
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad request");
+  }
+  char* body = allocScratchBuffer(kEinkBodySize);
+  if (body == nullptr) {
+    return httpd_resp_send_500(req);
+  }
+  if (!self->readRequestBody(req, body, kEinkBodySize)) {
+    freeScratchBuffer(body);
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad request");
+  }
+
+  char field[kWebPasswordBufferSize];
+  if (eink::formValue(body, "a", field, sizeof(field)) && strcmp(field, "login") == 0) {
+    const bool ok = eink::formValue(body, "password", field, sizeof(field)) &&
+                    strcmp(field, self->_runner->getWebAdminPassword()) == 0;
+    memset(body, 0, kEinkBodySize);
+    memset(field, 0, sizeof(field));
+    freeScratchBuffer(body);
+    if (!ok) {
+      WEB_PANEL_LOG("e-reader login denied");
+      return self->sendEinkSignIn(req, "Wrong password");
+    }
+    if (self->_token[0] == 0) {
+      self->refreshToken();  // shared with the full page's session, as there
+    }
+    self->noteActivity();
+    char cookie[96];
+    snprintf(cookie, sizeof(cookie), "%s=%s; Path=/; HttpOnly; SameSite=Strict", kSessionCookie, self->_token);
+    httpd_resp_set_status(req, "303 See Other");
+    httpd_resp_set_hdr(req, "Location", "/eink");
+    httpd_resp_set_hdr(req, "Set-Cookie", cookie);
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    markCloseAfterSend(req);
+    return finishAndClose(req, httpd_resp_send(req, "", 0));
+  }
+
+  // Forms carry the session too (k), so another site can't post them with the cookie.
+  if (!self->hasSessionCookie(req) || !eink::formValue(body, "k", field, sizeof(field)) ||
+      strcmp(field, self->_token) != 0) {
+    freeScratchBuffer(body);
+    return self->sendEinkSignIn(req, "Sign in again to send.");
+  }
+  char* page = allocScratchBuffer(kEinkReplySize);
+  if (page == nullptr) {
+    freeScratchBuffer(body);
+    return httpd_resp_send_500(req);
+  }
+  self->noteActivity();
+  page[0] = 0;
+  int status = 200;
+  esp_err_t rc;
+  if (!self->_runner->handleEink(WebPanelCommandRunner::EinkPost, "", body, self->_token, page, kEinkReplySize,
+                                 &status)) {
+    rc = httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
+  } else if (status == 303) {
+    httpd_resp_set_status(req, "303 See Other");
+    httpd_resp_set_hdr(req, "Location", page);
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    rc = httpd_resp_send(req, "", 0);
+  } else {
+    if (status == 503) httpd_resp_set_status(req, "503 Service Unavailable");
+    httpd_resp_set_type(req, status == 200 ? "text/html; charset=utf-8" : "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    rc = httpd_resp_send(req, page, HTTPD_RESP_USE_STRLEN);
+  }
+  freeScratchBuffer(page);
+  freeScratchBuffer(body);
+  return rc;
+}
+
+bool WebPanelServer::hasSessionCookie(httpd_req_t* req) const {
+  if (_token[0] == 0) {
+    return false;
+  }
+  char cookies[256];
+  const size_t len = httpd_req_get_hdr_value_len(req, "Cookie");
+  if (len == 0 || len >= sizeof(cookies) ||
+      httpd_req_get_hdr_value_str(req, "Cookie", cookies, sizeof(cookies)) != ESP_OK) {
+    return false;
+  }
+  const size_t name_len = strlen(kSessionCookie);
+  for (const char* p = cookies; *p != 0;) {
+    while (*p == ' ' || *p == ';') p++;
+    const char* end = strchr(p, ';');
+    if (end == nullptr) end = p + strlen(p);
+    if (strncmp(p, kSessionCookie, name_len) == 0 && p[name_len] == '=') {
+      const char* value = p + name_len + 1;
+      return static_cast<size_t>(end - value) == strlen(_token) && strncmp(value, _token, end - value) == 0;
+    }
+    p = end;
+  }
+  return false;
 }
 
 bool WebPanelServer::readRequestBody(httpd_req_t* req, char* buffer, size_t buffer_size) const {

@@ -201,6 +201,12 @@ public:
   void runCli(const char* command, char* reply, size_t reply_size);
   bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len,
                     char* reply, size_t reply_size, int* status);
+  // Sends `len` bytes of text to "c<channel slot>" or "d<64 hex digit key>". Returns nullptr once sent,
+  // else why not, with an HTTP status in *status.
+  const char* webSend(const char* to, const char* text, size_t len, int* status);
+  // The e-reader page (MyMeshEink.cpp).
+  bool handleEink(int what, const char* query, const char* body, const char* token, char* reply, size_t reply_size,
+                  int* status);
 #endif
 
 private:

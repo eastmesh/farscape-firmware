@@ -20,6 +20,9 @@ struct NetworkPrefs {
   char ntp_server3[64];
   // Room-server fallback setup AP: 0 = auto (default, also what older saves load as), 1 = off.
   uint8_t setup_ap_off;
+  // 1 = keep the device's own network up all the time, protected by ap_pwd (WPA/WPA2).
+  uint8_t ap_always;
+  char ap_pwd[65];
 };
 
 class NetworkPrefsStore {

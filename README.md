@@ -6,10 +6,11 @@ MeshCore companion firmware for ESP32 boards with a chat page built in, for the 
 
 ## What it does
 
-- **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `http://192.168.4.1/`, and enter your Wi-Fi details.
+- **Wi-Fi with a setup fallback.** With no Wi-Fi saved, or when it can't connect for a minute, the radio opens an open network called `Farscape-XXXX`. Join it, open `http://192.168.4.1/`, and enter your Wi-Fi details. It can also keep that network on all the time, with a WPA/WPA2 password, so devices can reach the radio away from your Wi-Fi.
 - **Chat in the browser.** Recent chats, channels and every companion and room server on the radio in one list, as in Farscape's Chat, so you can message any contact. Unread counts, sender colours, and when each contact was last heard. Long messages are split between words and sent five seconds apart. Tap a message to reply, copy it or send it again.
 - **Timeline.** Every conversation as a row against a time ruler, as in Farscape: drag or scroll to move through time, set the span from 1 minute to 24 hours, tap a row to write to it. Farscape's playback, colours, groups and row controls are left out.
 - **Contacts, channels and settings.** Search the radio's contacts, add contacts by public key, link, contact card or share code, remove contacts and delete a chat's history (press and hold it), choose which kinds of node the radio saves automatically, add `#hashtag` or private channels, change the device name and web password, send adverts, and install firmware updates from the page.
+- **E-reader page.** A plain black-and-white page at `/eink` for e-readers and old browsers (a Kindle, a PSP), as in Farscape's Kindle view: eight messages to a page, newest first, with replies and no JavaScript needed.
 - **Shared history.** The device keeps recent messages (2,000 on boards with PSRAM, 160 without), including ones sent and received through MeshCore apps. Each browser also keeps its own copy of the last 1,500.
 - **MeshCore apps still work.** They connect over Wi-Fi on port 5000, as with MeshCore's own Wi-Fi companion firmware.
 
@@ -40,9 +41,13 @@ The page follows the system's light or dark setting.
 
 ![Contacts list with type filter, route and when each was last heard](./docs/_assets/companion_web_contacts.png)
 
+### E-reader page
+
+<img src="./docs/_assets/companion_web_eink.png" alt="The e-reader page: black-and-white messages, newest first, with Earlier and Refresh buttons and a Reply button under each" width="300">
+
 ### Settings
 
-![Settings: Wi-Fi, and Contacts with which kinds of node the radio saves automatically](./docs/_assets/companion_web_settings.png)
+![Settings: Wi-Fi with the device's own network kept on, and the e-reader page's time zone](./docs/_assets/companion_web_settings.png)
 
 ## Supported boards
 
@@ -58,7 +63,7 @@ The [full list](./docs/companion-web.md#supported-boards) gives each board's bui
 
 ## Get the firmware
 
-There are no prebuilt releases yet, so build it yourself:
+There are no releases yet. Every pull request merged into `main` is built on GitHub: open the latest **Build firmware** run on the Actions tab and download your board's artifact (signed in to GitHub). Or build it yourself:
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. From this folder, run `uv sync`.
@@ -96,7 +101,7 @@ Only the web companion and the MeshCore code it uses. The MeshCore-EastMesh buil
 
 ## Security
 
-The web page has a password but is meant for your own network. It uses plain HTTP (dropping HTTPS freed the memory for a larger message history), so anyone on that network can see the password and messages as they cross it, and Wi-Fi details typed on the open setup network can be overheard. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
+The web page has a password but is meant for your own network. It uses plain HTTP (dropping HTTPS freed the memory for a larger message history), so anyone on that network can see the password and messages as they cross it, and Wi-Fi details typed on the open setup network can be overheard. Kept on, the device's own network needs a password, since the MeshCore app connection has none. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
 
 ## Credits and license
 

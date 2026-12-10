@@ -11,6 +11,32 @@
 namespace {
 
 constexpr const char* kPasswordFile = "/farscape_web";
+constexpr const char* kTimeZoneFile = "/farscape_tz";
+
+// "+10", "-5:30", "0" (hours east of UTC, in steps of 15 minutes, -12:00 to +14:00) to minutes.
+bool parseTimeZone(const char* s, int& minutes) {
+  int sign = 1;
+  if (*s == '+' || *s == '-') sign = *s++ == '-' ? -1 : 1;
+  if (*s < '0' || *s > '9') return false;
+  char* end;
+  long h = strtol(s, &end, 10);
+  long m = 0;
+  if (*end == ':') {
+    const char* ms = end + 1;
+    if (strlen(ms) != 2) return false;
+    m = strtol(ms, &end, 10);
+  }
+  if (*end != 0 || m < 0 || m >= 60 || m % 15 != 0) return false;
+  long total = sign * (h * 60 + m);
+  if (total < -12 * 60 || total > 14 * 60) return false;
+  minutes = static_cast<int>(total);
+  return true;
+}
+
+void formatTimeZone(int minutes, char* out, size_t out_size) {
+  const int a = minutes < 0 ? -minutes : minutes;
+  snprintf(out, out_size, "%c%d:%02d", minutes < 0 ? '-' : '+', a / 60, a % 60);
+}
 constexpr uint32_t kMinSaneEpoch = 1735689600;  // 2025-01-01
 constexpr unsigned long kClockCheckMillis = 60000;
 constexpr uint32_t kClockDriftSeconds = 30;
@@ -26,7 +52,7 @@ void copyName(char* dest, size_t dest_size, const char* src, size_t src_len) {
 
 FarscapeWeb::FarscapeWeb()
     : _fs(nullptr), _mesh(nullptr), _history(nullptr), _capacity(0), _head(0), _count(0), _seq(0), _rev(0),
-      _boot_id(0), _password{0}, _last_clock_check(0), _last_deadline_check(0), _job_mutex(nullptr), _job_done(nullptr),
+      _boot_id(0), _password{0}, _tz_minutes(0), _last_clock_check(0), _last_deadline_check(0), _job_mutex(nullptr), _job_done(nullptr),
       _submit_mutex(nullptr), _job(nullptr) {
 }
 
@@ -54,6 +80,7 @@ void FarscapeWeb::begin(FILESYSTEM* fs, MyMesh* mesh, const char* legacy_ssid, c
   if (!loadPassword()) {
     StrHelper::strncpy(_password, FARSCAPE_DEFAULT_WEB_PASSWORD, sizeof(_password));
   }
+  loadTimeZone();
 
   _network.begin(fs, 0, legacy_ssid, legacy_pwd);
   char ap_ssid[24];
@@ -279,6 +306,35 @@ bool FarscapeWeb::savePassword(const char* pwd) {
   return true;
 }
 
+void FarscapeWeb::loadTimeZone() {
+  if (_fs == nullptr || !_fs->exists(kTimeZoneFile)) {
+    return;
+  }
+  File f = _fs->open(kTimeZoneFile, "r");
+  if (!f) return;
+  char buf[12];
+  int n = f.read(reinterpret_cast<uint8_t*>(buf), sizeof(buf) - 1);
+  f.close();
+  if (n <= 0) return;
+  buf[n] = 0;
+  int minutes;
+  if (parseTimeZone(buf, minutes)) {
+    _tz_minutes = minutes;
+  }
+}
+
+bool FarscapeWeb::saveTimeZone(int minutes) {
+  if (_fs == nullptr) return false;
+  char buf[12];
+  formatTimeZone(minutes, buf, sizeof(buf));
+  File f = _fs->open(kTimeZoneFile, "w");
+  if (!f) return false;
+  f.write(reinterpret_cast<const uint8_t*>(buf), strlen(buf));
+  f.close();
+  _tz_minutes = minutes;
+  return true;
+}
+
 bool FarscapeWeb::isDefaultPassword() const {
   return strcmp(_password, FARSCAPE_DEFAULT_WEB_PASSWORD) == 0;
 }
@@ -309,6 +365,32 @@ bool FarscapeWeb::handleCommand(const char* command, char* reply, size_t reply_s
     _network.formatSetupApReply(reply, reply_size);
   } else if (strcmp(command, "set setup.ap on") == 0 || strcmp(command, "set setup.ap off") == 0) {
     snprintf(reply, reply_size, "%s", _network.setSetupApEnabled(command[13] == 'n') ? "OK" : "Err - save failed");
+  } else if (strcmp(command, "set setup.ap always") == 0) {
+    snprintf(reply, reply_size, "%s",
+             !_network.hasApPassword()      ? "Err - set setup.ap.pwd first (8 to 63 characters)"
+             : _network.setApAlways(true)   ? "OK - the device's network stays on"
+                                            : "Err - save failed");
+  } else if (memcmp(command, "set setup.ap.pwd ", 17) == 0 || strcmp(command, "set setup.ap.pwd") == 0) {
+    const char* pwd = command[16] == ' ' ? &command[17] : "";
+    if (pwd[0] == 0 && _network.isApAlways()) {
+      snprintf(reply, reply_size, "Err - turn off always first (set setup.ap on)");
+    } else {
+      snprintf(reply, reply_size, "%s",
+               _network.setApPassword(pwd) ? "OK" : "Err - use 8 to 63 characters (letters, digits, symbols)");
+    }
+  } else if (strcmp(command, "get setup.ap.pwd") == 0) {
+    snprintf(reply, reply_size, "> %s", _network.hasApPassword() ? "(hidden)" : "(not set)");
+  } else if (strcmp(command, "get web.tz") == 0) {
+    char tz[12];
+    formatTimeZone(_tz_minutes, tz, sizeof(tz));
+    snprintf(reply, reply_size, "> UTC%s", tz);
+  } else if (memcmp(command, "set web.tz ", 11) == 0) {
+    int minutes;
+    if (!parseTimeZone(&command[11], minutes)) {
+      snprintf(reply, reply_size, "Err - use hours from UTC, like +10, -5 or +5:30");
+    } else {
+      snprintf(reply, reply_size, "%s", saveTimeZone(minutes) ? "OK" : "Err - save failed");
+    }
   } else if (strcmp(command, "get web.status") == 0 || strcmp(command, "get web") == 0) {
     _web.formatWebStatusReply(reply, reply_size);
   } else if (memcmp(command, "set web.password ", 17) == 0) {
@@ -365,7 +447,10 @@ void FarscapeWeb::runPendingJob() {
   }
   Job* job = _job;
   if (job != nullptr) {
-    if (job->is_cli) {
+    if (job->eink >= 0) {
+      job->handled = _mesh->handleEink(job->eink, job->query, job->body, job->token, job->reply, job->reply_size,
+                                       &job->status);
+    } else if (job->is_cli) {
       job->reply[0] = 0;
       _mesh->runCli(job->op, job->reply, job->reply_size);
       job->handled = true;
@@ -385,6 +470,7 @@ void FarscapeWeb::runPendingJob() {
 void FarscapeWeb::runWebCommand(const char* command, char* reply, size_t reply_size) {
   if (reply_size == 0) return;
   Job job = {};
+  job.eink = -1;
   job.is_cli = true;
   job.op = command;
   job.reply = reply;
@@ -397,6 +483,7 @@ void FarscapeWeb::runWebCommand(const char* command, char* reply, size_t reply_s
 bool FarscapeWeb::handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len,
                                char* reply, size_t reply_size, int* status) {
   Job job = {};
+  job.eink = -1;
   job.is_post = is_post;
   job.op = op;
   job.query = query;
@@ -407,6 +494,24 @@ bool FarscapeWeb::handleWebApi(bool is_post, const char* op, const char* query, 
   if (!submit(job)) {
     snprintf(reply, reply_size, "{\"error\":\"busy\"}");
     *status = 503;
+    return true;
+  }
+  *status = job.status;
+  return job.handled;
+}
+
+bool FarscapeWeb::handleEink(int what, const char* query, const char* body, const char* token, char* reply,
+                             size_t reply_size, int* status) {
+  Job job = {};
+  job.eink = what;
+  job.query = query;
+  job.body = body;
+  job.token = token;
+  job.reply = reply;
+  job.reply_size = reply_size;
+  if (!submit(job)) {
+    *status = 503;
+    snprintf(reply, reply_size, "Busy, try again");
     return true;
   }
   *status = job.status;

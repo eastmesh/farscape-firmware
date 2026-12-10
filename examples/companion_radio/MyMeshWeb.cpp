@@ -124,6 +124,64 @@ const char* statusName(uint8_t st) {
 
 }  // namespace
 
+const char* MyMesh::webSend(const char* to, const char* body, size_t body_len, int* status) {
+  *status = 400;
+  if (body_len == 0) {
+    return "missing destination or text";
+  }
+  if (!isValidUtf8(body, body_len)) {
+    return "text is not valid UTF-8";
+  }
+  char text[MAX_TEXT_LEN + 1];
+  const uint32_t ts = getRTCClock()->getCurrentTimeUnique();
+  if (to[0] == 'c') {
+    int idx = atoi(&to[1]);
+    ChannelDetails ch;
+    if (!getChannel(idx, ch) || ch.name[0] == 0) {
+      *status = 404;
+      return "no such channel";
+    }
+    int limit = MAX_TEXT_LEN - (int)strlen(_prefs.node_name) - 2;
+    if ((int)body_len > limit) {
+      return "text too long for one channel message";
+    }
+    memcpy(text, body, body_len);
+    text[body_len] = 0;
+    if (!sendGroupMessage(ts, ch.channel, _prefs.node_name, text, body_len)) {
+      *status = 503;
+      return "radio busy, try again";
+    }
+    farscape.recordOutgoingChannel(idx, _prefs.node_name, ts, text);
+  } else if (to[0] == 'd' && strlen(&to[1]) == 2 * PUB_KEY_SIZE) {
+    uint8_t key[PUB_KEY_SIZE];
+    if (!mesh::Utils::fromHex(key, PUB_KEY_SIZE, &to[1])) {
+      return "bad contact key";
+    }
+    ContactInfo* c = lookupContactByPubKey(key, PUB_KEY_SIZE);
+    if (c == NULL) {
+      *status = 404;
+      return "no such contact";
+    }
+    if (body_len > MAX_TEXT_LEN) {
+      return "text too long for one message";
+    }
+    memcpy(text, body, body_len);
+    text[body_len] = 0;
+    uint32_t expected_ack = 0, est_timeout = 0;
+    int result = sendMessage(*c, ts, 0, text, expected_ack, est_timeout);
+    farscape.recordOutgoingDirect(c->id.pub_key, c->name, ts, text, result == MSG_SEND_FAILED ? 0 : expected_ack,
+                                  est_timeout, result == MSG_SEND_FAILED);
+    if (result == MSG_SEND_FAILED) {
+      *status = 503;
+      return "could not send, try again";
+    }
+  } else {
+    return "bad destination";
+  }
+  *status = 200;
+  return nullptr;
+}
+
 void MyMesh::runCli(const char* command, char* reply, size_t reply_size) {
   char cmd[sizeof(cli_command) + 64];
   char out[192];
@@ -162,7 +220,11 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("ip"); j.str(net.isWifiConnected() ? WiFi.localIP().toString().c_str() : "");
     j.raw(","); j.key("setupNetwork"); j.boolean(net.isSetupApActive());
     j.raw(","); j.key("setupNetworkAllowed"); j.boolean(net.isSetupApEnabled());
+    j.raw(","); j.key("apName"); j.str(net.getSetupApSsid());
+    j.raw(","); j.key("apAlways"); j.boolean(net.isApAlways());
+    j.raw(","); j.key("apPassword"); j.boolean(net.hasApPassword());
     j.raw("}");
+    j.raw(","); j.key("tz"); j.i32(farscape.tzMinutes());
     j.raw(","); j.key("defaultPassword"); j.boolean(farscape.isDefaultPassword());
     j.raw(","); j.key("historySize"); j.u32(farscape.historyCapacity());
     j.raw(","); j.key("limits"); j.raw("{");
@@ -280,58 +342,9 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
       error(j, status, 400, "missing destination or text");
       return true;
     }
-    if (!isValidUtf8(body, body_len)) {
-      error(j, status, 400, "text is not valid UTF-8");
-      return true;
-    }
-    char text[MAX_TEXT_LEN + 1];
-    const uint32_t ts = getRTCClock()->getCurrentTimeUnique();
-    if (to[0] == 'c') {
-      int idx = atoi(&to[1]);
-      ChannelDetails ch;
-      if (!getChannel(idx, ch) || ch.name[0] == 0) {
-        error(j, status, 404, "no such channel");
-        return true;
-      }
-      int limit = MAX_TEXT_LEN - (int)strlen(_prefs.node_name) - 2;
-      if ((int)body_len > limit) {
-        error(j, status, 400, "text too long for one channel message");
-        return true;
-      }
-      memcpy(text, body, body_len);
-      text[body_len] = 0;
-      if (!sendGroupMessage(ts, ch.channel, _prefs.node_name, text, body_len)) {
-        error(j, status, 503, "radio busy, try again");
-        return true;
-      }
-      farscape.recordOutgoingChannel(idx, _prefs.node_name, ts, text);
-    } else if (to[0] == 'd' && strlen(&to[1]) == 2 * PUB_KEY_SIZE) {
-      uint8_t key[PUB_KEY_SIZE];
-      if (!mesh::Utils::fromHex(key, PUB_KEY_SIZE, &to[1])) {
-        error(j, status, 400, "bad contact key");
-        return true;
-      }
-      ContactInfo* c = lookupContactByPubKey(key, PUB_KEY_SIZE);
-      if (c == NULL) {
-        error(j, status, 404, "no such contact");
-        return true;
-      }
-      if (body_len > MAX_TEXT_LEN) {
-        error(j, status, 400, "text too long for one message");
-        return true;
-      }
-      memcpy(text, body, body_len);
-      text[body_len] = 0;
-      uint32_t expected_ack = 0, est_timeout = 0;
-      int result = sendMessage(*c, ts, 0, text, expected_ack, est_timeout);
-      farscape.recordOutgoingDirect(c->id.pub_key, c->name, ts, text, result == MSG_SEND_FAILED ? 0 : expected_ack,
-                                    est_timeout, result == MSG_SEND_FAILED);
-      if (result == MSG_SEND_FAILED) {
-        error(j, status, 503, "could not send, try again");
-        return true;
-      }
-    } else {
-      error(j, status, 400, "bad destination");
+    const char* why = webSend(to, body, body_len, status);
+    if (why != nullptr) {
+      error(j, status, *status, why);
       return true;
     }
     j.raw("{\"ok\":true}");

@@ -89,6 +89,16 @@ None of these builds has been tested on hardware yet. They all compile, except t
 
 If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
 
+### Keeping the device's own network on
+
+The device can keep its **Farscape-XXXX** network up all the time, alongside your Wi-Fi, so a phone, e-reader or games console can reach the radio wherever it is, with or without your Wi-Fi. In **Settings → Wi-Fi → The device's own network**, tick **Keep it on, even when Wi-Fi works**, choose a password (8 to 63 characters) and press **Save**. From the CLI: `set setup.ap.pwd <password>`, then `set setup.ap always`.
+
+- While it's kept on, the network needs that password. It uses WPA/WPA2, so devices that only know WPA (a PSP, for example) can join as well as current ones. When it isn't kept on, the setup network stays open as before.
+- On it, the device is at `http://192.168.4.1/`. Devices on it can reach the radio but not your Wi-Fi or the internet.
+- The radio has one Wi-Fi radio, so its network uses your Wi-Fi's channel. If your router changes channel, devices on the radio's network drop off for a moment.
+- While someone is on the radio's network and your Wi-Fi isn't connected, the device tries your Wi-Fi every five minutes rather than constantly, since each try can drop them.
+- Turn it off by unticking the box, or `set setup.ap on`. If you've forgotten its password, `get setup.ap` and `set setup.ap on` work from the serial rescue console.
+
 ## Using it
 
 - **Chats** has a side panel, as in Farscape's Chat, with four sections: **Recent chats** (the ten newest conversations, with their last message, time and unread count), **Channels**, **DMs** (every companion the radio knows) and **Rooms** (room servers). Each companion and room shows its route, when it was last heard and a dot that is green when it was heard in the last hour and yellow within a day. Pick any of them to read it and write in the box at the bottom, so you can start a chat with a contact you haven't messaged yet. Enter sends; Shift+Enter starts a new line. Repeaters and sensors can't be chatted with, so they're only on the Contacts tab.
@@ -103,7 +113,7 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
     - **Remove contact** (or channel, room server, repeater or sensor) removes it from the radio. Its messages stay until you delete them.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
 - **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server, and **⋯** (or holding the row) opens the same menu as in Chats. Room servers need a sign-in from a MeshCore app before they send posts.
-- **Settings** has the device name, adverts, Wi-Fi, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+- **Settings** has the device name, adverts, Wi-Fi (and keeping the device's own network on), the e-reader page's time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
 - **Settings → Contacts** shows how many contacts the radio holds and sets which nodes it saves when it hears them advertise (MeshCore's auto-add settings, the same ones the MeshCore app sets):
     - **Only save the kinds of node ticked below**: off, the radio saves every node it hears. On, it saves only the ticked kinds: companions, repeaters, room servers and sensors.
     - **Save nodes heard**: at any distance, only directly, or up to a number of hops away.
@@ -111,11 +121,24 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 
     Contacts you add with **＋** are saved whatever these say, as long as there's room.
 
+## E-reader page
+
+`http://<device>/eink` is a plain black-and-white page for e-readers and old browsers (a Kindle, a PSP), working the same as Farscape's Kindle view. Browsers too old for the full page are sent there from the sign-in page, and the sign-in page links to it.
+
+- It signs in with the web password and remembers it with a cookie, so the browser needs cookies on. It shares the full page's session.
+- The newest messages come first, eight to a page, with large **Earlier**, **Later** and **Latest** buttons, day headings and markers for quiet gaps. Conversation types are shown by border: solid for a channel, dashed for a DM, double for a room. **Not confirmed** and **Failed** show under your direct messages.
+- Tap a conversation at the bottom to show only that one; it then has **Write a message**.
+- Each message has **Reply**, which opens a plain form quoting it. In a channel or room the reply starts with `@[name]`. If it can't be sent (too long, or the radio is busy) the form comes back with the reason and your text.
+- The latest page checks for new messages every 10 seconds and redraws only when something changed, so e-ink doesn't flash in between. Older pages never move while you read them. Turn this off from the footer; browsers without JavaScript refresh the latest page once a minute instead.
+- Times are in 24-hour format, in the time zone set in **Settings → E-reader page** (or `set web.tz`). It's a fixed offset, so change it when the clocks change.
+
+![The e-reader page: black-and-white messages, newest first, with Earlier and Refresh buttons, conversation borders and a Reply button under each](./_assets/companion_web_eink.png)
+
 ![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./_assets/companion_web_timeline.png)
 
 ![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
 
-![Settings: Wi-Fi, and Contacts with which kinds of node the radio saves automatically](./_assets/companion_web_settings.png)
+![Settings: Wi-Fi with the device's own network kept on, and the e-reader page's time zone](./_assets/companion_web_settings.png)
 
 Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
 
@@ -137,7 +160,10 @@ These work from the CLI in a MeshCore app and from the serial rescue console.
 | `set wifi.clear` | Forget the network |
 | `get wifi.status` | Connection, address and signal |
 | `wifi.reconnect` | Reconnect now |
-| `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open |
+| `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open (`on` also stops keeping it on) |
+| `set setup.ap always` | Keep the device's network on, with its password (set that first) |
+| `set setup.ap.pwd <password>` | The password it uses while kept on: 8 to 63 characters |
+| `get web.tz` / `set web.tz <offset>` | The e-reader page's time zone, as hours from UTC: `+10`, `-5`, `+5:30` |
 | `get web.status` | Web server state and address |
 | `set web.password <password>` | 4 to 32 characters, no spaces |
 
@@ -148,6 +174,7 @@ Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
 - The page uses plain HTTP, not HTTPS. Your Wi-Fi's own encryption (WPA2 or WPA3) protects it from outsiders, but anyone already on the same network can see the web password, the session and messages as they cross it. Use it on a home network you trust, never on public Wi-Fi.
 - Anyone on the same network who knows the password can read and send messages and change settings. Change the default password, and don't expose the device to the internet.
 - The setup network has no Wi-Fi password, so the Wi-Fi password you enter there can be read by anyone nearby who is watching. It only opens while Wi-Fi isn't working; set Wi-Fi up somewhere private, and change your Wi-Fi password if you think someone was listening.
+- Kept on, the device's network has a password because anyone on it could otherwise use the radio: the MeshCore app connection on port 5000 has no password of its own. It allows WPA as well as WPA2 for old devices; WPA is weaker, so use a long password you don't use anywhere else.
 - The device dropped HTTPS so the memory a TLS session needs can hold message history instead (see the boards table above).
 - Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Changing the password doesn't sign out browsers that are already signed in.
 

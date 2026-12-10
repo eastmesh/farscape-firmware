@@ -9,6 +9,7 @@
   #include <esp_netif.h>
   #include <esp_netif_net_stack.h>
   #include <esp_sntp.h>
+  #include <esp_wifi.h>
   #include <lwip/etharp.h>
   #include <lwip/netif.h>
   #include <lwip/tcpip.h>
@@ -31,6 +32,9 @@ constexpr size_t kNtpServerMaxLen = 64;
 constexpr unsigned long kSetupApFallbackMillis = 60000;
 constexpr unsigned long kSetupApLingerMillis = 5UL * 60UL * 1000UL;
 constexpr unsigned long kSetupApRetryMillis = 30000;
+// While the always-on network has someone on it, Wi-Fi retries (which can move the radio's channel
+// and drop them) wait this long between tries instead of stopping until they leave.
+constexpr unsigned long kApAlwaysStaRetryMillis = 5UL * 60UL * 1000UL;
 
 bool isValidWifiChannel(uint8_t channel) {
   return channel >= 1 && channel <= 14;
@@ -70,6 +74,7 @@ NetworkService::NetworkService()
   _sta_down_since = 0;
   _sta_up_since = 0;
   _setup_ap_last_attempt = 0;
+  _sta_paused_at = 0;
   _wd_gateway_seen = false;
   _wd_probe_pending = false;
   _wd_gateway_ip = 0;
@@ -130,17 +135,81 @@ void NetworkService::setSetupApSsid(const char* ssid) {
 
 bool NetworkService::setSetupApEnabled(bool enabled) {
   _prefs.setup_ap_off = enabled ? 0 : 1;
+  const bool was_always = isApAlways();
+  _prefs.ap_always = 0;
+  if (was_always) {
+    restartSetupAp();  // back to an open setup network, if one is wanted at all
+  }
   return savePrefs();  // an active AP is taken down on the next loop()
+}
+
+bool NetworkService::setApAlways(bool always) {
+  if (always && !hasApPassword()) {
+    return false;
+  }
+  if ((_prefs.ap_always != 0) == always) {
+    return true;
+  }
+  _prefs.ap_always = always ? 1 : 0;
+  if (always) {
+    _prefs.setup_ap_off = 0;
+  }
+  restartSetupAp();  // an open setup network comes back with the password
+  return savePrefs();
+}
+
+bool NetworkService::setApPassword(const char* pwd) {
+  if (pwd == nullptr) {
+    return false;
+  }
+  const size_t len = strlen(pwd);
+  if (len == 0) {
+    if (_prefs.ap_always != 0) {
+      return false;
+    }
+    _prefs.ap_pwd[0] = 0;
+    return savePrefs();
+  }
+  if (len < 8 || len >= sizeof(_prefs.ap_pwd)) {
+    return false;
+  }
+  for (size_t i = 0; i < len; i++) {
+    if (pwd[i] < 0x20 || pwd[i] > 0x7E) {
+      return false;  // WPA passphrases are printable ASCII
+    }
+  }
+  StrHelper::strncpy(_prefs.ap_pwd, pwd, sizeof(_prefs.ap_pwd));
+  if (_prefs.ap_always != 0) {
+    restartSetupAp();
+  }
+  return savePrefs();
+}
+
+void NetworkService::restartSetupAp() {
+#if defined(ESP_PLATFORM)
+  if (_setup_ap_active) {
+    WiFi.softAPdisconnect(true);
+    if (!_wifi_started) {
+      WiFi.mode(WIFI_OFF);
+    }
+    _setup_ap_active = false;
+    _sta_paused_for_ap = false;
+    Serial.printf("[BOOT] setup ap restart t=%lu\n", static_cast<unsigned long>(millis()));
+  }
+  _setup_ap_last_attempt = 0;
+#endif
 }
 
 void NetworkService::formatSetupApReply(char* reply, size_t reply_size) const {
 #if defined(ESP_PLATFORM)
+  const char* mode = isApAlways() ? "always" : isSetupApEnabled() ? "auto" : "off";
+  const char* security = isApAlways() ? "wpa/wpa2" : "open";
   if (_setup_ap_active) {
-    snprintf(reply, reply_size, "> ap:%s state:up ssid:%s ip:%s clients:%u", isSetupApEnabled() ? "auto" : "off",
-             _setup_ap_ssid, WiFi.softAPIP().toString().c_str(), static_cast<unsigned>(WiFi.softAPgetStationNum()));
+    snprintf(reply, reply_size, "> ap:%s state:up ssid:%s security:%s ip:%s clients:%u", mode, _setup_ap_ssid, security,
+             WiFi.softAPIP().toString().c_str(), static_cast<unsigned>(WiFi.softAPgetStationNum()));
   } else {
-    snprintf(reply, reply_size, "> ap:%s state:down ssid:%s", isSetupApEnabled() ? "auto" : "off",
-             _setup_ap_ssid[0] ? _setup_ap_ssid : "-");
+    snprintf(reply, reply_size, "> ap:%s state:down ssid:%s security:%s", mode, _setup_ap_ssid[0] ? _setup_ap_ssid : "-",
+             security);
   }
 #else
   snprintf(reply, reply_size, "> ap:unsupported");
@@ -500,6 +569,7 @@ void NetworkService::ensureWifi(bool network_required) {
         // A setup client is attached: stop the scan/retry cycle (it hops the AP's
         // channel and drops the client) until they leave or change the Wi-Fi settings.
         _sta_paused_for_ap = setupApHasClients();
+        _sta_paused_at = now_ms;
       } else {
         WiFi.disconnect(false, false);
         WiFi.mode(WIFI_OFF);
@@ -516,7 +586,9 @@ void NetworkService::ensureWifi(bool network_required) {
   }
 
   if (_sta_paused_for_ap) {
-    if (setupApHasClients()) {
+    // The always-on network keeps people on it indefinitely, so Wi-Fi still gets a try now and then.
+    const bool retry_anyway = isApAlways() && now_ms - _sta_paused_at >= kApAlwaysStaRetryMillis;
+    if (setupApHasClients() && !retry_anyway) {
       return;
     }
     _sta_paused_for_ap = false;
@@ -559,7 +631,9 @@ void NetworkService::updateSetupAp(bool allowed) {
   }
 
   bool want = false;
-  if (allowed && isSetupApEnabled() && _setup_ap_ssid[0] != 0) {
+  if (allowed && isApAlways() && _setup_ap_ssid[0] != 0) {
+    want = true;
+  } else if (allowed && isSetupApEnabled() && _setup_ap_ssid[0] != 0) {
     if (_prefs.wifi_ssid[0] == 0) {
       want = true;
     } else if (!sta_up) {
@@ -575,10 +649,20 @@ void NetworkService::updateSetupAp(bool allowed) {
     }
     _setup_ap_last_attempt = now_ms != 0 ? now_ms : 1;
     WiFi.mode(_wifi_started ? WIFI_AP_STA : WIFI_AP);
-    if (WiFi.softAP(_setup_ap_ssid)) {
+    const bool secured = isApAlways();
+    if (WiFi.softAP(_setup_ap_ssid, secured ? _prefs.ap_pwd : nullptr)) {
+      if (secured) {
+        // Arduino starts a WPA2-only network; allow WPA (TKIP) too, for devices that only know WPA.
+        wifi_config_t conf;
+        if (esp_wifi_get_config(WIFI_IF_AP, &conf) == ESP_OK) {
+          conf.ap.authmode = WIFI_AUTH_WPA_WPA2_PSK;
+          conf.ap.pairwise_cipher = WIFI_CIPHER_TYPE_TKIP_CCMP;
+          esp_wifi_set_config(WIFI_IF_AP, &conf);
+        }
+      }
       _setup_ap_active = true;
-      Serial.printf("[BOOT] setup ap up t=%lu ssid=%s ip=%s\n", static_cast<unsigned long>(millis()), _setup_ap_ssid,
-                    WiFi.softAPIP().toString().c_str());
+      Serial.printf("[BOOT] setup ap up t=%lu ssid=%s ip=%s security=%s\n", static_cast<unsigned long>(millis()),
+                    _setup_ap_ssid, WiFi.softAPIP().toString().c_str(), secured ? "wpa/wpa2" : "open");
     } else {
       Serial.printf("[BOOT] setup ap start failed t=%lu\n", static_cast<unsigned long>(millis()));
       if (!_wifi_started) {
