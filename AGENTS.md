@@ -18,7 +18,7 @@ Farscape Firmware: MeshCore companion firmware for ESP32 boards with a chat page
 ## Web companion rules
 
 - **Threading:** the web server runs on its own task. Anything touching the mesh, contacts, channels or message history must run on the main loop: go through `FarscapeWeb::submit()` as `/api/farscape` and `/api/command` do.
-- **Page source:** edit `src/helpers/web/companion/*.html`, then run `python3 tools/build-companion-panel.py` and commit the regenerated `src/helpers/web/CompanionPanelHtml.h` with it. Never edit the header by hand.
+- **Page source:** edit `src/helpers/web/companion/*.html`, then run `python3 tools/build-companion-panel.py` and commit the regenerated `src/helpers/web/CompanionPanelHtml.h` (the pages gzipped, served with `Content-Encoding: gzip`) with it. Never edit the header by hand.
 - **API changes:** keep `tools/companion-panel-mock.py` answering the same as `MyMeshWeb.cpp`.
 - **Browser support:** the page supports current browsers and Safari 15 (iOS/iPadOS 15). Don't use features missing there (`<dialog>`, `color-mix()`, `dvh`, `:has()`, `Array.prototype.at`, `structuredClone`), or add a fallback that runs only where the feature is missing. Time double taps yourself rather than trusting `click.detail`.
 - **Testing the page:** drive it against the mock in a browser, normally and with touch (`hasTouch`) at phone size, and say what you checked and whether a fallback was needed.
@@ -79,7 +79,9 @@ grep -ho '^\[env:[^]]*' variants/*/platformio.ini | cut -c6-
 
 ## Releases
 
-There is no release flow and no CI yet. Don't add release tags unless asked.
+There is no release flow. Don't add release tags unless asked.
+
+CI: `.github/workflows/build.yml` runs on pushes to `main`, pull requests and by hand. It checks the page header is up to date, runs the native tests, then builds every `*_companion_radio_web` env (taken from `variants/*/platformio.ini`, so new boards are picked up) and keeps each one's `firmware.bin` and merged image as a run artifact.
 
 ## Pulling in Upstream Changes
 
@@ -96,7 +98,7 @@ Develop on a branch and merge to `main`; there is no `develop` branch.
 Do NOT (unless asked):
 
 - add non-companion builds (repeaters, room servers, sensors) or non-ESP32 boards back
-- add release tags or CI
+- add release tags or release workflows
 - expand the CLI without updating docs
 - introduce new versioning schemes
 
