@@ -6,7 +6,7 @@ It runs on ESP32 boards: ESP32, ESP32-S3, ESP32-C3 and ESP32-C6. nRF52 and RP204
 
 Each browser also keeps its own copy of the last 1,500 messages it has seen, so history stays visible in that browser after the device restarts.
 
-![The chat page in dark mode: conversations on the left, a channel's messages and the composer on the right](./_assets/companion_web_chat_dark.png)
+![The chat page in dark mode: recent chats, channels and the radio's companions on the left, a channel's messages and the composer on the right](./_assets/companion_web_chat_dark.png)
 
 *Screenshots on this page come from the page's test server, with made-up names and messages.*
 
@@ -91,12 +91,13 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 
 ## Using it
 
-- **Chats** lists channels and conversations, newest first, with unread counts. Pick one to read it and write in the box at the bottom. Enter sends; Shift+Enter starts a new line.
+- **Chats** has a side panel, as in Farscape's Chat, with four sections: **Recent chats** (the ten newest conversations, with their last message, time and unread count), **Channels**, **DMs** (every companion the radio knows) and **Rooms** (room servers). Each companion and room shows its route, when it was last heard and a dot that is green when it was heard in the last hour and yellow within a day. Pick any of them to read it and write in the box at the bottom, so you can start a chat with a contact you haven't messaged yet. Enter sends; Shift+Enter starts a new line. Repeaters and sensors can't be chatted with, so they're only on the Contacts tab.
+- The search box filters every section. Tap a section's heading to fold it; the page remembers which are folded. **✓✓** marks every chat as read. New contacts the radio hears appear within about half a minute.
 - The box shows how many bytes are left in the message. Longer messages are split between words and the parts are sent five seconds apart.
 - Tap a message for **Reply** (starts your message with `@[name]`), **Copy**, and **Send again** for a direct message that failed or wasn't confirmed.
 - **＋** adds a channel: type `#name` for a hashtag channel, or a name, a space and the 32-digit hex secret for a private one. **Remove** in a channel's header removes it from the device.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
-- **Contacts** lists everything the radio knows. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
+- **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server. Room servers need a sign-in from a MeshCore app before they send posts.
 - **Settings** has the device name, adverts, Wi-Fi, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
 
 ![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./_assets/companion_web_timeline.png)

@@ -118,6 +118,20 @@ nav button[aria-pressed=true]{background:var(--active)}
 .conv .preview{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conv .count{flex:none;background:var(--accent);color:var(--accent-ink);border-radius:99px;font-size:12px;font-weight:700;padding:1px 7px}
 .section{padding:10px 12px 4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.side-section{border-bottom:1px solid var(--border)}
+.side-section>summary{display:flex;align-items:center;gap:8px;padding:9px 12px;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}
+.side-section>summary::-webkit-details-marker{display:none}
+.side-section>summary::before{content:"\25B8";font-size:11px;width:10px}
+.side-section[open]>summary::before{content:"\25BE"}
+.side-section>summary .side-count{margin-left:auto;font-weight:400;letter-spacing:0}
+.side-section .conv{border-bottom:0;min-height:52px;padding:7px 12px}
+.side-empty{color:var(--muted);font-size:13px;margin:0;padding:2px 12px 10px}
+.conv .top{display:flex;align-items:baseline;gap:6px;min-width:0}
+.conv .top .title{flex:1;min-width:0}
+.conv .when{flex:none;color:var(--muted);font-size:12px}
+.conv .dot{flex:none;width:9px;height:9px;border-radius:50%;background:#7a868d}
+.conv .dot.recent{background:#4cc77a}.conv .dot.today{background:#e0b54a}.conv .dot.never{background:transparent;border:1px solid #7a868d}
+@media (pointer:coarse){.side-section>summary{min-height:44px}}
 .pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--lane)}
 .pane-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface);min-height:52px}
 .pane-head h2{margin:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -229,8 +243,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   <div class="main" id="chats">
     <aside class="side">
       <div class="tools">
-        <input id="convSearch" type="search" placeholder="Search conversations" aria-label="Search conversations">
-        <button id="addChannelBtn" title="Add a channel">＋</button>
+        <input id="convSearch" type="search" placeholder="Search" aria-label="Search chats and contacts">
+        <button id="markAllRead" type="button" title="Mark all as read" aria-label="Mark all as read">✓✓</button>
+        <button id="addChannelBtn" type="button" title="Add a channel" aria-label="Add a channel">＋</button>
       </div>
       <div class="list" id="convList"></div>
     </aside>
@@ -389,6 +404,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   var state = null;          // last /state reply
   var contacts = {};         // key hex -> contact
   var contactList = [];
+  var contactsAt = 0;          // when the contacts were last read from the radio
   var current = null;        // conversation key: "c:<slot>" or "d:<key hex>"
   var online = true;
 
@@ -443,6 +459,8 @@ nav button[aria-pressed=true]{background:var(--active)}
       var now = Math.floor(Date.now() / 1000);
       if (!s.wifi.connected && Math.abs(s.time - now) > 120) apiJson("clock", { t: now }, "").catch(function () {});
       renderSettings();
+      // a contact added or removed on the radio (an advert heard, or a MeshCore app) shows up without waiting
+      if (contactsAt && s.contacts !== contactList.length && Date.now() - contactsAt > 30000) loadContacts();
       renderConversations();
       if (current) renderHead();
       renderTimeline();
@@ -458,6 +476,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       });
     }
     return page(0).then(function () {
+      contactsAt = Date.now();
       contactList = all;
       contacts = {};
       all.forEach(function (c) { contacts[c.key] = c; });
@@ -525,33 +544,124 @@ nav button[aria-pressed=true]{background:var(--active)}
     return list;
   }
 
+  // The side panel, as in Farscape's Chat: recent chats, every channel, and the companions (DMs) and room servers
+  // the radio knows, each with its route and when it was last heard. Repeaters and sensors can't be chatted with,
+  // so they stay on the Contacts tab. Sections fold, and which are folded is remembered in this browser.
+  var FOLD_KEY = "farscape-sections";
+  var folded = {};
+  try { folded = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}") || {}; } catch (e) {}
+  var RECENT_MAX = 10;
+  var listSignature = "";
+  function freshness(ts) {
+    if (!ts) return "never";
+    var age = Date.now() / 1000 - ts;
+    return age < 3600 ? "recent" : age < 86400 ? "today" : "old";
+  }
+  function shortTime(ts) {
+    var d = new Date(ts * 1000);
+    return d.toDateString() === new Date().toDateString() ? fmtTime(ts) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  function preview(m) {
+    var text = m.text.replace(/\s+/g, " ");
+    if (m.out) return "You: " + text;
+    return m.ch != null && m.name ? m.name + ": " + text : text;
+  }
+  function convRow(c, opts) {
+    var title = convTitle(c.key);
+    var b = el("button", "conv");
+    b.type = "button";
+    b.dataset.key = c.key;
+    b.setAttribute("aria-current", c.key === current ? "true" : "false");
+    var badge = el("span", "badge", c.key.charAt(0) === "c" ? "#" : (title.charAt(0) || "?").toUpperCase());
+    badge.style.background = senderColour(title);
+    var info = el("span", "info");
+    var top = el("span", "top");
+    top.appendChild(el("span", "title", (opts.fav ? "★ " : "") + title));
+    if (opts.time) top.appendChild(el("span", "when", opts.time));
+    info.appendChild(top);
+    if (opts.sub) info.appendChild(el("div", "preview", opts.sub));
+    b.appendChild(badge);
+    b.appendChild(info);
+    if (opts.dot) { var dot = el("span", "dot " + opts.dot); dot.setAttribute("aria-hidden", "true"); b.appendChild(dot); }
+    if (c.unread) { var n = el("span", "count", String(c.unread)); n.setAttribute("aria-label", c.unread + " unread"); b.appendChild(n); }
+    b.addEventListener("click", function () { openConversation(c.key); });
+    return b;
+  }
+  function contactSub(ct) {
+    return (TYPES[ct.type] || "Node") + " · " + (ct.direct ? "direct route" : "flood") + " · " + ago(ct.heard);
+  }
+  function sideSection(id, label, rows, emptyText, searching) {
+    var d = el("details", "side-section");
+    d.dataset.section = id;
+    d.open = searching || !folded[id];
+    var sum = el("summary");
+    sum.appendChild(el("span", "", label));
+    sum.appendChild(el("span", "side-count", String(rows.length)));
+    d.appendChild(sum);
+    if (rows.length) rows.forEach(function (r) { d.appendChild(r); });
+    else d.appendChild(el("p", "side-empty", emptyText));
+    // Remembered from the click (Enter and Space on the heading click it too): a "toggle" event also fires when a
+    // redraw opens a new section, and could undo a fold made a moment before.
+    sum.addEventListener("click", function () {
+      if (searching) return;  // a search opens every section without changing what's remembered
+      if (d.open) folded[id] = 1; else delete folded[id];  // d.open is still the state before this click
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(folded)); } catch (e) {}
+    });
+    return d;
+  }
   function renderConversations() {
     var q = $("convSearch").value.trim().toLowerCase();
-    var box = $("convList");
-    box.textContent = "";
-    var total = 0;
-    conversations().forEach(function (c) {
-      var title = convTitle(c.key);
-      if (q && title.toLowerCase().indexOf(q) < 0) return;
-      var b = el("button", "conv");
-      b.type = "button";
-      b.setAttribute("aria-current", c.key === current ? "true" : "false");
-      var badge = el("span", "badge", c.key.charAt(0) === "c" ? "#" : title.charAt(0).toUpperCase());
-      badge.style.background = senderColour(title);
-      var info = el("span", "info");
-      info.appendChild(el("div", "title", title));
-      var prev = c.last ? (c.last.out ? "You: " : (c.key.charAt(0) === "c" && c.last.name ? c.last.name + ": " : "")) + c.last.text : kindLabel(c.key);
-      info.appendChild(el("div", "preview", prev));
-      b.appendChild(badge);
-      b.appendChild(info);
-      if (c.unread) b.appendChild(el("span", "count", String(c.unread)));
-      b.addEventListener("click", function () { openConversation(c.key); });
-      box.appendChild(b);
-      total += 1;
+    var match = function (t) { return !q || String(t || "").toLowerCase().indexOf(q) >= 0; };
+    var all = conversations(), byKey = {};
+    all.forEach(function (c) { byKey[c.key] = c; });
+    var conv = function (key) { return byKey[key] || { key: key, last: null, unread: 0 }; };
+    var lastN = function (key) { var c = byKey[key]; return c && c.last ? c.last.n : 0; };
+    var sections = [];
+
+    var recent = all.filter(function (c) { return c.last && match(convTitle(c.key)); }).slice(0, RECENT_MAX);
+    sections.push(sideSection("recent", "Recent chats", recent.map(function (c) {
+      return convRow(c, { time: shortTime(msgTs(c.last)), sub: preview(c.last) });
+    }), q ? "No chats match." : "No messages yet.", !!q));
+
+    var chans = (state ? state.channels : []).filter(function (ch) { return match(ch.name); });
+    sections.push(sideSection("channels", "Channels", chans.map(function (ch) {
+      return convRow(conv("c:" + ch.i), {});
+    }), q ? "No channels match." : "No channels yet. Add one with ＋.", !!q));
+
+    [["dms", "DMs", 1, "companions"], ["rooms", "Rooms", 3, "rooms"]].forEach(function (s) {
+      var list = contactList.filter(function (ct) { return ct.type === s[2] && (match(ct.name) || (q && ct.key.indexOf(q) === 0)); });
+      list.sort(function (a, b) {
+        return (b.fav - a.fav) || (lastN("d:" + b.key) - lastN("d:" + a.key)) || ((b.heard || 0) - (a.heard || 0)) || a.name.localeCompare(b.name);
+      });
+      sections.push(sideSection(s[0], s[1], list.map(function (ct) {
+        return convRow(conv("d:" + ct.key), { fav: ct.fav, sub: contactSub(ct), dot: freshness(ct.heard) });
+      }), q ? "No " + s[3] + " match." : contactList.length ? "No " + s[3] + " on the radio." : "No contacts yet. Send an advert from Settings so others can find you.", !!q));
     });
-    if (!total) box.appendChild(el("div", "empty", q ? "No matches." : "No conversations yet."));
-    var unread = conversations().reduce(function (s, c) { return s + c.unread; }, 0);
+
+    var unread = all.reduce(function (s, c) { return s + c.unread; }, 0);
     document.title = unread ? "(" + unread + ") Farscape" : "Farscape";
+    var mark = $("markAllRead");
+    mark.disabled = !unread;
+    mark.title = unread ? "Mark all as read (" + unread + " unread)" : "Mark all as read (nothing unread)";
+    mark.setAttribute("aria-label", mark.title);
+
+    // Redraw only when something shown changed, so scrolling and keyboard focus stay put between polls.
+    var sig = (q ? "1" : "0") + sections.map(function (d) { return d.textContent + "|" + d.open; }).join("|") + "|" + current;
+    var box = $("convList");
+    if (sig === listSignature && box.childElementCount) return;
+    listSignature = sig;
+    var focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    box.textContent = "";
+    sections.forEach(function (d) { box.appendChild(d); });
+    if (focused) {
+      var again = box.querySelector('.conv[data-key="' + focused.replace(/"/g, "") + '"]');
+      if (again) again.focus();
+    }
+  }
+  function markAllRead() {
+    conversations().forEach(function (c) { if (c.last) store.lastSeen[c.key] = c.last.n; });
+    persist();
+    renderConversations();
   }
 
   // ---------- one conversation
@@ -572,6 +682,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     $("convTitle").textContent = convTitle(current);
     var sub = kindLabel(current);
     var c = current.charAt(0) === "d" ? contacts[current.slice(2)] : null;
+    if (c) sub += " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard);
     if (c && c.type === 3) sub += " · sign in from a MeshCore app to receive posts";
     else if (current.charAt(0) === "d" && !c) sub += " · not in the device's contacts";
     $("convSub").textContent = sub;
@@ -777,6 +888,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   wireComposer(CH);
   $("backBtn").addEventListener("click", function () { saveDraft(); current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
   $("convSearch").addEventListener("input", renderConversations);
+  $("markAllRead").addEventListener("click", markAllRead);
   $("addChannelBtn").addEventListener("click", function () {
     var name = prompt("Channel name. Start with # for a public hashtag channel (for example #local). For a private channel, type the name, then a space, then its 32-digit hex secret.");
     if (!name) return;
