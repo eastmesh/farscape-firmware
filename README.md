@@ -63,7 +63,7 @@ The [full list](./docs/companion-web.md#supported-boards) gives each board's bui
 
 ## Get the firmware
 
-There are no releases yet. Every pull request merged into `main` is built on GitHub: open the latest **Build firmware** run on the Actions tab and download your board's artifact (signed in to GitHub). Or build it yourself:
+Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). Version tags such as `v0.5.0` also build every target and publish a GitHub release with individual OTA `.bin` files, merged full-flash images, and `SHA256SUMS`. For an existing release, download the matching `.bin` from GitHub Releases. To build from source instead:
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. From this folder, run `uv sync`.
